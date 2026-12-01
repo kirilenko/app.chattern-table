@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prepare": "husky"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
@@ -23,6 +24,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint-react/eslint-plugin": "^5.30.7",
     "@eslint/js": "^10.0.1",
     "@types/fabric": "5.3.11",
@@ -41,6 +44,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "globals": "^17.14.0",
+    "husky": "^9.1.7",
     "jsdom": "^31.0.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
