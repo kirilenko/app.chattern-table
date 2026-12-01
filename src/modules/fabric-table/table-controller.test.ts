@@ -87,7 +87,9 @@ describe('entering and leaving table mode', () => {
     expect(controller.state.table).toBe(table)
     expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
     expect(table.lockMovementX).toBe(true)
-    expect(listener).toHaveBeenCalledWith({ editing: false, table })
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ editing: false, table }),
+    )
   })
 
   it('Esc leaves table mode, the table stays selected and movable', () => {
@@ -275,7 +277,7 @@ describe('editing a cell', () => {
     type('?')
     down(undefined, new fabric.Point(700, 50))
     expect(textOf(2, 0)).toBe('old?')
-    expect(controller.state).toEqual({ editing: false, table: null })
+    expect(controller.state).toMatchObject({ editing: false, table: null })
     expect(table.editingCell).toBeNull()
   })
 
@@ -298,5 +300,62 @@ describe('editing a cell', () => {
     expect(table.editingCell).toEqual({ col: 0, row: 2 })
     editorKey('Enter')
     expect(table.editingCell).toBeNull()
+  })
+})
+
+describe('toolbar actions', () => {
+  beforeEach(() => doubleTap(table, cellPoint(2, 0)))
+
+  it('insert row above/below and column left/right move the cursor to the new line', () => {
+    controller.insertRow('above')
+    expect(table.model.rows).toHaveLength(4)
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+    controller.insertRow('below')
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 3 })
+    controller.insertColumn('right')
+    expect(table.model.columns).toHaveLength(4)
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 3 })
+  })
+
+  it('deletes the rows and columns of the selection, never the last one', () => {
+    key('ArrowUp', true)
+    controller.deleteRows()
+    expect(table.model.rows).toHaveLength(1)
+    controller.deleteRows()
+    expect(table.model.rows).toHaveLength(1)
+    controller.deleteColumns()
+    expect(table.model.columns).toHaveLength(2)
+  })
+
+  it('aligns the whole selection and keeps it', () => {
+    key('ArrowRight', true)
+    controller.setStyle({ align: 'center' })
+    expect(getCell(table.model, { col: 0, row: 2 }).align).toBe('center')
+    expect(getCell(table.model, { col: 1, row: 2 }).align).toBe('center')
+    expect(table.selection?.range).toEqual(
+      cellRange({ col: 0, row: 2 }, { col: 1, row: 2 }),
+    )
+  })
+
+  it('merges and unmerges the selection', () => {
+    key('ArrowRight', true)
+    controller.merge()
+    expect(table.model.merges).toContainEqual(
+      cellRange({ col: 0, row: 2 }, { col: 1, row: 2 }),
+    )
+    controller.unmerge()
+    expect(table.model.merges).toHaveLength(1)
+  })
+
+  it('every action is one object:modified and notifies the UI', () => {
+    const modified = vi.fn<(opt: fabric.IEvent) => void>()
+    const listener = vi.fn()
+    canvas.on('object:modified', modified)
+    controller.subscribe(listener)
+    controller.insertRow('below')
+    expect(modified).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenLastCalledWith(
+      expect.objectContaining({ model: table.model, table }),
+    )
   })
 })

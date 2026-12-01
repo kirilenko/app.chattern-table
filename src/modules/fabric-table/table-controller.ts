@@ -4,18 +4,28 @@ import {
   addressEquals,
   type CellAddress,
   cellRange,
+  type CellStyle,
+  clampAddress,
   clearContent,
+  deleteColumns,
+  deleteRows,
   type Direction,
   expandRange,
+  insertColumns,
   insertRows,
+  masterOf,
+  mergeCells,
   move,
+  rangeSize,
   rowCount,
+  setStyle as setStyleIn,
   type TableData,
   tabStep,
+  unmergeRange,
 } from '@/modules/table-model'
 
 import { CellEditor, type EditorExit } from './cell-editor'
-import { Table } from './table'
+import { Table, type TableSelection } from './table'
 
 /** Two pointer downs within this time count as a double click / double tap. */
 const DOUBLE_TAP_MS = 350
@@ -30,8 +40,18 @@ const ARROWS: Record<string, Direction> = {
 export type TableControllerState = {
   /** A cell of the active table is being edited. */
   editing: boolean
+  /** Model of the active table (changes with every edit, so the UI can enable/disable buttons). */
+  model: TableData | null
+  selection: TableSelection | null
   /** The table in table mode, if any (only one at a time). */
   table: Table | null
+}
+
+const EMPTY_STATE: TableControllerState = {
+  editing: false,
+  model: null,
+  selection: null,
+  table: null,
 }
 
 type Listener = (state: TableControllerState) => void
@@ -72,6 +92,8 @@ export class TableController {
     time: number
   } | null = null
   private listeners = new Set<Listener>()
+  /** Same object until something changes (fits `useSyncExternalStore`). */
+  private snapshot: TableControllerState = EMPTY_STATE
 
   constructor(canvas: fabric.Canvas) {
     this.canvas = canvas
@@ -100,7 +122,91 @@ export class TableController {
   }
 
   get state(): TableControllerState {
-    return { editing: !!this.editor, table: this.table }
+    return this.snapshot
+  }
+
+  /** Inserts a row above the top or below the bottom of the selection; the cursor goes to it. */
+  insertRow(position: 'above' | 'below') {
+    this.structural((model, range) => {
+      const at = position === 'above' ? range.start.row : range.end.row + 1
+      return {
+        cursor: { col: this.anchor.col, row: at },
+        model: insertRows(model, at),
+      }
+    })
+  }
+
+  /** Inserts a column left or right of the selection; the cursor goes to it. */
+  insertColumn(position: 'left' | 'right') {
+    this.structural((model, range) => {
+      const at = position === 'left' ? range.start.col : range.end.col + 1
+      return {
+        cursor: { col: at, row: this.anchor.row },
+        model: insertColumns(model, at),
+      }
+    })
+  }
+
+  /** Deletes the rows of the selection (the table keeps at least one). */
+  deleteRows() {
+    this.structural((model, range) => ({
+      cursor: range.start,
+      model: deleteRows(model, range.start.row, rangeSize(range).rows),
+    }))
+  }
+
+  /** Deletes the columns of the selection (the table keeps at least one). */
+  deleteColumns() {
+    this.structural((model, range) => ({
+      cursor: range.start,
+      model: deleteColumns(model, range.start.col, rangeSize(range).cols),
+    }))
+  }
+
+  /** Alignment and fill for the selection: one cell, a range, a row or a column, same mechanism. */
+  setStyle(patch: Partial<CellStyle>) {
+    this.structural((model, range) => ({
+      cursor: this.anchor,
+      focus: this.focus,
+      model: setStyleIn(model, range, patch),
+    }))
+  }
+
+  merge() {
+    this.structural((model, range) => ({
+      cursor: range.start,
+      model: mergeCells(model, range),
+    }))
+  }
+
+  unmerge() {
+    this.structural((model, range) => ({
+      cursor: this.anchor,
+      focus: this.focus,
+      model: unmergeRange(model, range),
+    }))
+  }
+
+  /**
+   * Runs a model operation on the selection as one undo step and puts the cursor where the operation
+   * says (clamped to the new table size and resolved to a visible cell).
+   */
+  private structural(
+    operation: (
+      model: TableData,
+      range: TableSelection['range'],
+    ) => { cursor: CellAddress; focus?: CellAddress; model: TableData },
+  ) {
+    const table = this.table
+    const range = table?.selection?.range
+    if (!table || !range || this.editor) return
+    const result = operation(table.model, range)
+    if (result.model === table.model) return
+    this.commit(table, result.model)
+    const resolve = (address: CellAddress) =>
+      masterOf(table.model, clampAddress(table.model, address))
+    const cursor = resolve(result.cursor)
+    this.select(cursor, result.focus ? resolve(result.focus) : cursor)
   }
 
   /** Enters table mode on `table` with the cursor at `cell` (top-left by default). */
@@ -173,6 +279,7 @@ export class TableController {
     table.setCoords()
     this.canvas.fire('object:modified', { target: table })
     this.canvas.requestRenderAll()
+    this.notify()
   }
 
   private select(anchor: CellAddress, focus: CellAddress) {
@@ -185,6 +292,7 @@ export class TableController {
       range: expandRange(table.model, cellRange(anchor, focus)),
     })
     this.canvas.requestRenderAll()
+    this.notify()
   }
 
   private tab(backwards: boolean) {
@@ -315,7 +423,16 @@ export class TableController {
   }
 
   private notify() {
-    const state = this.state
+    const table = this.table
+    this.snapshot = table
+      ? {
+          editing: !!this.editor,
+          model: table.model,
+          selection: table.selection,
+          table,
+        }
+      : EMPTY_STATE
+    const state = this.snapshot
     this.listeners.forEach((listener) => listener(state))
   }
 }
