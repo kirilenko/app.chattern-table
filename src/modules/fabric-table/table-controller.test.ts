@@ -1,0 +1,179 @@
+import { fabric } from 'fabric'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  cellRange,
+  createTable,
+  mergeCells,
+  type TableData,
+} from '@/modules/table-model'
+
+import { Table } from './table'
+import { TableController } from './table-controller'
+
+// 3×3 table, 100×40 cells, top-left at (0, 0); cells (0,1)-(1,2) merged.
+const model = (): TableData =>
+  mergeCells(
+    createTable(3, 3, { columnWidth: 100, rowHeight: 40 }),
+    cellRange({ col: 1, row: 0 }, { col: 2, row: 1 }),
+  )
+
+/** Center of cell (row, col) in scene coordinates. */
+const cellPoint = (row: number, col: number) =>
+  new fabric.Point(col * 100 + 50, row * 40 + 20)
+
+let canvas: fabric.Canvas
+let controller: TableController
+let table: Table
+let other: Table
+
+const down = (
+  target: fabric.Object | undefined,
+  point: fabric.Point,
+  shiftKey = false,
+) =>
+  canvas.fire('mouse:down', {
+    absolutePointer: point,
+    e: new MouseEvent('mousedown', { shiftKey }),
+    target,
+  })
+
+const moveTo = (point: fabric.Point) =>
+  canvas.fire('mouse:move', {
+    absolutePointer: point,
+    e: new MouseEvent('mousemove'),
+    target: table,
+  })
+
+const key = (name: string, shiftKey = false) =>
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: name, shiftKey }))
+
+const doubleTap = (target: Table, point: fabric.Point) => {
+  down(target, point)
+  canvas.fire('mouse:up', {})
+  down(target, point)
+  canvas.fire('mouse:up', {})
+}
+
+beforeEach(() => {
+  canvas = new fabric.Canvas(document.createElement('canvas'), {
+    height: 600,
+    width: 800,
+  })
+  table = new Table({ left: 0, model: model(), top: 0 })
+  other = new Table({ left: 400, model: createTable(2, 2), top: 300 })
+  canvas.add(table, other)
+  controller = new TableController(canvas)
+})
+
+afterEach(() => {
+  controller.dispose()
+  canvas.dispose()
+})
+
+describe('entering and leaving table mode', () => {
+  it('a single click only selects the table as an object', () => {
+    down(table, cellPoint(2, 0))
+    expect(controller.state.table).toBeNull()
+    expect(table.selection).toBeNull()
+  })
+
+  it('a double click / double tap enters table mode at the cell under the pointer', () => {
+    const listener = vi.fn()
+    controller.subscribe(listener)
+    doubleTap(table, cellPoint(2, 0))
+    expect(controller.state.table).toBe(table)
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+    expect(table.lockMovementX).toBe(true)
+    expect(listener).toHaveBeenCalledWith({ table })
+  })
+
+  it('Esc leaves table mode, the table stays selected and movable', () => {
+    doubleTap(table, cellPoint(0, 0))
+    key('Escape')
+    expect(controller.state.table).toBeNull()
+    expect(table.selection).toBeNull()
+    expect(table.lockMovementX).toBe(false)
+    expect(canvas.getActiveObject()).toBe(table)
+  })
+
+  it('a click on empty board or another object leaves table mode', () => {
+    doubleTap(table, cellPoint(0, 0))
+    down(undefined, new fabric.Point(700, 50))
+    expect(controller.state.table).toBeNull()
+  })
+
+  it('only one table is in table mode at a time', () => {
+    doubleTap(table, cellPoint(0, 0))
+    doubleTap(other, new fabric.Point(450, 320))
+    expect(controller.state.table).toBe(other)
+    expect(table.selection).toBeNull()
+    expect(other.selection?.cursor).toEqual({ col: 0, row: 0 })
+  })
+
+  it('removing the table leaves table mode', () => {
+    doubleTap(table, cellPoint(0, 0))
+    canvas.remove(table)
+    expect(controller.state.table).toBeNull()
+  })
+})
+
+describe('in table mode', () => {
+  beforeEach(() => doubleTap(table, cellPoint(0, 0)))
+
+  it('arrows move the cursor and jump over merged cells', () => {
+    key('ArrowRight')
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 0 })
+    key('ArrowDown')
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 2 })
+  })
+
+  it('Shift+arrows extend the range, expanded to whole merges', () => {
+    key('ArrowDown', true)
+    expect(table.selection?.range).toEqual(
+      cellRange({ col: 0, row: 0 }, { col: 0, row: 1 }),
+    )
+    key('ArrowRight', true)
+    expect(table.selection?.range).toEqual(
+      cellRange({ col: 0, row: 0 }, { col: 2, row: 1 }),
+    )
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 0 })
+  })
+
+  it('Tab goes right and wraps, skipping covered cells', () => {
+    key('Tab')
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 0 })
+    key('Tab')
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 1 })
+    key('Tab', true)
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 0 })
+  })
+
+  it('click moves the cursor, Shift+click extends, drag selects a range', () => {
+    down(table, cellPoint(2, 2))
+    expect(table.selection?.cursor).toEqual({ col: 2, row: 2 })
+    down(table, cellPoint(2, 0), true)
+    expect(table.selection?.range).toEqual(
+      cellRange({ col: 0, row: 2 }, { col: 2, row: 2 }),
+    )
+    canvas.fire('mouse:up', {})
+
+    down(table, cellPoint(2, 0))
+    moveTo(cellPoint(1, 0))
+    canvas.fire('mouse:up', {})
+    moveTo(cellPoint(0, 0))
+    expect(table.selection?.range).toEqual(
+      cellRange({ col: 0, row: 1 }, { col: 0, row: 2 }),
+    )
+  })
+
+  it('ignores keys typed into inputs', () => {
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }),
+    )
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 0 })
+    input.remove()
+  })
+})

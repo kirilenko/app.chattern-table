@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRenderLog } from 'react-render-log'
 import Box from '@mui/material/Box'
 import type { fabric } from 'fabric'
@@ -10,7 +10,7 @@ import {
   type BoardTool,
   BoardToolbar,
 } from '@/modules/board'
-import { addTable } from '@/modules/fabric-table'
+import { addTable, TableController } from '@/modules/fabric-table'
 import { TablePicker } from '@/modules/table-ui'
 
 export const App = () => {
@@ -35,6 +35,13 @@ export const App = () => {
     },
     [canvas],
   )
+
+  // One controller per canvas: table mode, cursor, keyboard.
+  useEffect(() => {
+    if (!canvas) return
+    const controller = new TableController(canvas)
+    return () => controller.dispose()
+  }, [canvas])
 
   return (
     <Box
