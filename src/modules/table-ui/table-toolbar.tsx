@@ -1,5 +1,6 @@
 import { memo, type ReactNode, useState } from 'react'
 import { useRenderLog } from 'react-render-log'
+import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import CallMergeIcon from '@mui/icons-material/CallMerge'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
@@ -239,6 +240,25 @@ export const TableToolbar = memo(function TableToolbar({
           />
         ))}
       </Popover>
+      <Tooltip title="Картинка в клетку">
+        <IconButton
+          aria-label="Картинка в клетку"
+          component="label"
+          size="small"
+        >
+          <AddPhotoAlternateOutlinedIcon />
+          <input
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) controller.insertImage(file)
+              event.target.value = ''
+            }}
+            type="file"
+          />
+        </IconButton>
+      </Tooltip>
       <Divider flexItem orientation="vertical" />
       <DropdownMenu
         items={[

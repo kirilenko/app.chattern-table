@@ -427,6 +427,7 @@ const clipboardEvent = (type: string, data: Record<string, string> = {}) => {
   const event = new Event(type, { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'clipboardData', {
     value: {
+      files: [] as File[],
       getData: (format: string) => store[format] ?? '',
       setData: (format: string, value: string) => {
         store[format] = value
@@ -499,5 +500,21 @@ describe('clipboard', () => {
     const cut = clipboardEvent('cut')
     expect(cut.store['text/plain']).toBe('x')
     expect(getCell(table.model, { col: 0, row: 2 }).text).toBe('')
+  })
+})
+
+describe('objects in cells', () => {
+  it('puts an object into a cell as one step; the table draws it, the canvas does not hold it', () => {
+    doubleTap(table, cellPoint(2, 0))
+    const modified = vi.fn<(opt: fabric.IEvent) => void>()
+    canvas.on('object:modified', modified)
+    const rect = new fabric.Rect({ fill: 'red', height: 30, width: 60 })
+    controller.addObjectToCell(table, { col: 0, row: 2 }, rect)
+    expect(getCell(table.model, { col: 0, row: 2 }).objects).toEqual([
+      expect.objectContaining({ type: 'rect', width: 60 }),
+    ])
+    expect(canvas.getObjects()).not.toContain(rect)
+    expect(modified).toHaveBeenCalledTimes(1)
+    expect(table.height).toBeGreaterThan(120)
   })
 })

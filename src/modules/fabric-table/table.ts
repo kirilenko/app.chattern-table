@@ -258,6 +258,15 @@ export class Table extends fabric.Object {
     }
   }
 
+  /**
+   * Uses an already created fabric object for a serialized cell object (an image just loaded from a file,
+   * an object dropped from the board), so it is not enlivened and decoded a second time.
+   */
+  adoptLiveObject(serialized: CellObject, live: fabric.Object) {
+    live.objectCaching = false
+    this.liveObjects.set(serialized, live)
+  }
+
   whenObjectsReady(callback: () => void) {
     if (this.loading.size) this.readyCallbacks.push(callback)
     else callback()

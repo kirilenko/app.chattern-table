@@ -2,8 +2,10 @@ import { fabric } from 'fabric'
 
 import { readClipboardTable, serializeRange } from '@/modules/table-clipboard'
 import {
+  addObject,
   addressEquals,
   type CellAddress,
+  type CellObject,
   cellRange,
   type CellStyle,
   clampAddress,
@@ -31,11 +33,15 @@ import {
 
 import { addTable } from './add-table'
 import { CellEditor, type EditorExit } from './cell-editor'
+import { imageFromFile, isImageFile } from './image-file'
 import { type InsertHandle, Table, type TableSelection } from './table'
 
 /** Hit areas in screen pixels: a finger needs more room than a mouse. */
 const HANDLE_HIT = { mouse: 10, touch: 18 }
 const BORDER_HIT = { mouse: 4, touch: 10 }
+
+/** Longest side of an image dropped on the board (outside tables), in scene units. */
+const BOARD_IMAGE_SIZE = 400
 
 /** Two pointer downs within this time count as a double click / double tap. */
 const DOUBLE_TAP_MS = 350
@@ -122,6 +128,8 @@ export class TableController {
     document.addEventListener('paste', this.onPaste)
     document.addEventListener('copy', this.onCopy)
     document.addEventListener('cut', this.onCut)
+    canvas.getSelectionElement().addEventListener('dragover', this.onDragOver)
+    canvas.getSelectionElement().addEventListener('drop', this.onDrop)
   }
 
   dispose() {
@@ -134,6 +142,10 @@ export class TableController {
     document.removeEventListener('paste', this.onPaste)
     document.removeEventListener('copy', this.onCopy)
     document.removeEventListener('cut', this.onCut)
+    this.canvas
+      .getSelectionElement()
+      .removeEventListener('dragover', this.onDragOver)
+    this.canvas.getSelectionElement().removeEventListener('drop', this.onDrop)
     this.listeners.clear()
   }
 
@@ -146,6 +158,28 @@ export class TableController {
 
   get state(): TableControllerState {
     return this.snapshot
+  }
+
+  /**
+   * Puts a board object (an image, a shape, a drawing, another table) into a cell, after the cell's
+   * existing content; one undo step. The object itself is not on the canvas, the table draws it.
+   */
+  addObjectToCell(table: Table, cell: CellAddress, object: fabric.Object) {
+    const serialized = object.toObject() as CellObject
+    table.adoptLiveObject(serialized, object)
+    this.commit(table, addObject(table.model, cell, serialized))
+    if (table === this.table) this.select(this.anchor, this.focus)
+  }
+
+  /** Image file into the cursor cell (toolbar button, paste). */
+  insertImage(file: Blob) {
+    const table = this.table
+    if (!table) return
+    this.editor?.finish('enter')
+    const cell = this.anchor
+    void imageFromFile(file).then((image) =>
+      this.addObjectToCell(table, cell, image),
+    )
   }
 
   /** Inserts a row above the top or below the bottom of the selection; the cursor goes to it. */
@@ -541,6 +575,12 @@ export class TableController {
   private onPaste = (event: ClipboardEvent) => {
     if (this.editor || isTypingTarget(event.target) || !event.clipboardData)
       return
+    const image = Array.from(event.clipboardData.files).find(isImageFile)
+    if (this.table && image) {
+      event.preventDefault()
+      this.insertImage(image)
+      return
+    }
     const clipboard = readClipboardTable({
       html: event.clipboardData.getData('text/html'),
       text: event.clipboardData.getData('text/plain'),
@@ -581,6 +621,51 @@ export class TableController {
     this.onCopy(event)
     if (table && range && event.defaultPrevented)
       this.commit(table, clearContent(table.model, range))
+  }
+
+  /** Topmost table with a cell under the scene point. */
+  private tableAt(
+    point: fabric.Point,
+  ): { cell: CellAddress; table: Table } | null {
+    const objects = this.canvas.getObjects()
+    for (let i = objects.length - 1; i >= 0; i--) {
+      const object = objects[i]
+      if (!(object instanceof Table)) continue
+      const cell = object.cellAt(point)
+      if (cell) return { cell, table: object }
+    }
+    return null
+  }
+
+  private onDragOver = (event: DragEvent) => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+  }
+
+  /** An image file dropped on a cell goes into it; dropped elsewhere it lands on the board. */
+  private onDrop = (event: DragEvent) => {
+    const file = Array.from(event.dataTransfer?.files ?? []).find(isImageFile)
+    if (!file) return
+    event.preventDefault()
+    const pointer = this.canvas.getPointer(event)
+    const point = new fabric.Point(pointer.x, pointer.y)
+    const target = this.tableAt(point)
+    void imageFromFile(file).then((image) => {
+      if (target) {
+        this.addObjectToCell(target.table, target.cell, image)
+        if (target.table !== this.table)
+          this.canvas.setActiveObject(target.table)
+        this.canvas.requestRenderAll()
+        return
+      }
+      // On the board: a big photo should not cover the whole screen.
+      image.scale(
+        Math.min(1, BOARD_IMAGE_SIZE / Math.max(image.width!, image.height!)),
+      )
+      image.setPositionByOrigin(point, 'center', 'center')
+      this.canvas.add(image)
+      this.canvas.setActiveObject(image)
+      this.canvas.requestRenderAll()
+    })
   }
 
   private notify() {
