@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   cellRange,
   createTable,
+  getCell,
   mergeCells,
+  setText,
   type TableData,
 } from '@/modules/table-model'
 
@@ -85,7 +87,7 @@ describe('entering and leaving table mode', () => {
     expect(controller.state.table).toBe(table)
     expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
     expect(table.lockMovementX).toBe(true)
-    expect(listener).toHaveBeenCalledWith({ table })
+    expect(listener).toHaveBeenCalledWith({ editing: false, table })
   })
 
   it('Esc leaves table mode, the table stays selected and movable', () => {
@@ -175,5 +177,126 @@ describe('in table mode', () => {
     )
     expect(table.selection?.cursor).toEqual({ col: 0, row: 0 })
     input.remove()
+  })
+})
+
+/** The hidden textarea fabric types into while a cell is edited. */
+const textarea = () => {
+  const element = document.querySelector('textarea')
+  if (!element) throw new Error('no editor textarea')
+  return element
+}
+
+/** Types like the browser does: change the textarea value, then fire `input`. */
+const type = (text: string) => {
+  const element = textarea()
+  element.value = element.value.slice(0, element.selectionStart) + text
+  element.selectionStart = element.selectionEnd = element.value.length
+  element.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+const editorKey = (name: string, init: KeyboardEventInit = {}) =>
+  textarea().dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, key: name, ...init }),
+  )
+
+const textOf = (row: number, col: number) =>
+  getCell(table.model, { col, row }).text
+
+describe('editing a cell', () => {
+  let modified: ReturnType<typeof vi.fn<(opt: fabric.IEvent) => void>>
+
+  beforeEach(() => {
+    table.setModel(setText(table.model, { col: 0, row: 2 }, 'old'))
+    doubleTap(table, cellPoint(2, 0))
+    modified = vi.fn<(opt: fabric.IEvent) => void>()
+    canvas.on('object:modified', modified)
+  })
+
+  it('Enter starts editing with the caret at the end, Enter saves and stays on the cell', () => {
+    key('Enter')
+    expect(controller.state.editing).toBe(true)
+    type('er')
+    expect(textOf(2, 0)).toBe('older')
+    editorKey('Enter')
+    expect(controller.state.editing).toBe(false)
+    expect(controller.state.table).toBe(table)
+    expect(textOf(2, 0)).toBe('older')
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+    expect(modified).toHaveBeenCalledTimes(1)
+  })
+
+  it('typing a letter replaces the content (Excel behaviour)', () => {
+    key('n')
+    expect(textOf(2, 0)).toBe('n')
+    type('ew')
+    editorKey('Escape')
+    expect(textOf(2, 0)).toBe('new')
+    expect(controller.state.table).toBe(table)
+  })
+
+  it('Esc keeps the text too', () => {
+    key('F2')
+    type('!')
+    editorKey('Escape')
+    expect(textOf(2, 0)).toBe('old!')
+  })
+
+  it('the row grows while typing several lines', () => {
+    const before = table.height!
+    key('Enter')
+    editorKey('Enter', { altKey: true })
+    type('second line')
+    expect(textOf(2, 0)).toBe('old\nsecond line')
+    expect(table.height).toBeGreaterThan(before)
+  })
+
+  it('Shift+Enter is left to the textarea (new line), it does not finish editing', () => {
+    key('Enter')
+    editorKey('Enter', { shiftKey: true })
+    expect(controller.state.editing).toBe(true)
+  })
+
+  it('Tab saves and moves right; in the last cell it adds a row', () => {
+    key('Enter')
+    editorKey('Tab')
+    expect(controller.state.editing).toBe(false)
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 2 })
+
+    key('ArrowRight')
+    key('Enter')
+    editorKey('Tab')
+    expect(table.model.rows).toHaveLength(4)
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 3 })
+  })
+
+  it('a click on empty board saves the text and leaves table mode', () => {
+    key('Enter')
+    type('?')
+    down(undefined, new fabric.Point(700, 50))
+    expect(textOf(2, 0)).toBe('old?')
+    expect(controller.state).toEqual({ editing: false, table: null })
+    expect(table.editingCell).toBeNull()
+  })
+
+  it('a double click on the cursor cell starts editing', () => {
+    down(table, cellPoint(2, 0))
+    canvas.fire('mouse:up', {})
+    down(table, cellPoint(2, 0))
+    expect(controller.state.editing).toBe(true)
+  })
+
+  it('Delete clears the selected range in one step', () => {
+    key('ArrowUp', true)
+    key('Delete')
+    expect(textOf(2, 0)).toBe('')
+    expect(modified).toHaveBeenCalledTimes(1)
+  })
+
+  it('the edited cell text is hidden from the table while the editor draws it', () => {
+    key('Enter')
+    expect(table.editingCell).toEqual({ col: 0, row: 2 })
+    editorKey('Enter')
+    expect(table.editingCell).toBeNull()
   })
 })

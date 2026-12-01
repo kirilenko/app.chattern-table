@@ -7,6 +7,7 @@ import {
   type CellRange,
   createTable,
   masterOf,
+  setText,
   type TableData,
 } from '@/modules/table-model'
 
@@ -53,7 +54,8 @@ export type SerializedTable = Record<string, unknown> & {
 
 type Callback<T> = (value: T) => void
 
-const textboxOptions = (cell: Cell): fabric.ITextboxOptions => ({
+/** Text look of a cell; the in-place editor uses the same options, so text does not jump. */
+export const cellTextboxOptions = (cell: Cell): fabric.ITextboxOptions => ({
   fill: TEXT_COLOR,
   fontFamily: FONT_FAMILY,
   fontSize: FONT_SIZE,
@@ -94,6 +96,8 @@ export class Table extends fabric.Object {
   declare model: TableData
   declare tableId: string
   declare selection: TableSelection | null
+  /** Cell whose text is being edited in place: its own text is hidden, the editor draws it. */
+  declare editingCell: CellAddress | null
   declare tableLayout: TableLayout
 
   declare private textboxes: Map<string, fabric.Textbox>
@@ -117,6 +121,7 @@ export class Table extends fabric.Object {
     this.model = options?.model ?? createTable(3, 3)
     this.tableId = options?.tableId ?? crypto.randomUUID()
     this.selection = null
+    this.editingCell = null
     this.textboxes = new Map()
     this.measuringTextbox = new fabric.Textbox('', {})
     this.liveObjects = new WeakMap()
@@ -136,6 +141,33 @@ export class Table extends fabric.Object {
   setSelection(selection: TableSelection | null) {
     this.selection = selection
     this.dirty = true
+  }
+
+  setEditingCell(address: CellAddress | null) {
+    this.editingCell = address
+    this.dirty = true
+  }
+
+  /**
+   * Where the text of a cell is (or would be, when the cell is empty) in table coordinates.
+   * An empty cell is laid out with one space, so the editor lands where the first letter will appear.
+   */
+  textRect(address: CellAddress): Rect {
+    const own = findCellLayout(this.tableLayout, address)?.text
+    if (own) return own
+    const probe = computeLayout(
+      setText(this.model, address, ' '),
+      this.measure(),
+    )
+    return findCellLayout(probe, address)!.text!
+  }
+
+  /** Table coordinates (0, 0 = top-left corner) to a scene point. */
+  toScenePoint(x: number, y: number): fabric.Point {
+    return fabric.util.transformPoint(
+      new fabric.Point(x - this.width! / 2, y - this.height! / 2),
+      this.calcTransformMatrix(),
+    )
   }
 
   /** Cell under a scene point (works with rotation, scale and zoom), resolved to the merge's top-left. */
@@ -178,17 +210,20 @@ export class Table extends fabric.Object {
     return { ...base, model: this.model, tableId: this.tableId }
   }
 
-  relayout() {
-    const measure: Measure = {
+  private measure(): Measure {
+    return {
       object: serializedSize,
       text: (text, width, cell) => {
         const textbox = this.measuringTextbox
-        textbox.set({ ...textboxOptions(cell), text, width })
+        textbox.set({ ...cellTextboxOptions(cell), text, width })
         textbox.initDimensions()
         return textbox.height!
       },
     }
-    this.tableLayout = computeLayout(this.model, measure)
+  }
+
+  relayout() {
+    this.tableLayout = computeLayout(this.model, this.measure())
     this.width = this.tableLayout.width
     this.height = this.tableLayout.height
     this.syncChildren()
@@ -216,7 +251,7 @@ export class Table extends fabric.Object {
           this.textboxes.set(key, textbox)
         }
         textbox.set({
-          ...textboxOptions(cell),
+          ...cellTextboxOptions(cell),
           left: text.x - halfWidth,
           text: cell.text,
           top: text.y - halfHeight,
@@ -292,7 +327,11 @@ export class Table extends fabric.Object {
       for (const slot of objects) {
         this.liveObjects.get(cell.objects[slot.index]!)?.render(ctx)
       }
-      this.textboxes.get(`${address.row}:${address.col}`)?.render(ctx)
+      const editing =
+        this.editingCell?.row === address.row &&
+        this.editingCell.col === address.col
+      if (!editing)
+        this.textboxes.get(`${address.row}:${address.col}`)?.render(ctx)
     }
 
     ctx.save()
