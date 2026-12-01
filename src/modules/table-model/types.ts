@@ -1,0 +1,41 @@
+export type HorizontalAlign = 'center' | 'left' | 'right'
+
+export type VerticalAlign = 'bottom' | 'middle' | 'top'
+
+/** Serialized board object (fabric `toObject()` output). Opaque to the model. */
+export type CellObject = Record<string, unknown> & { type: string }
+
+export type CellStyle = {
+  align: HorizontalAlign
+  fill: string | null
+  valign: VerticalAlign
+}
+
+/** A cell holds text OR an object, never both. */
+export type Cell = CellStyle & {
+  object: CellObject | null
+  text: string
+}
+
+export type Column = { width: number }
+
+/** Rows grow with content; `minHeight` is the lower bound (default or set by the user). */
+export type Row = { minHeight: number }
+
+export type CellAddress = { col: number; row: number }
+
+/** Inclusive rectangle; `start` is top-left, `end` is bottom-right. */
+export type CellRange = { end: CellAddress; start: CellAddress }
+
+export type TableData = {
+  /** `cells[row][col]`. Cells covered by a merge (except its top-left) keep data but it is not shown. */
+  cells: Cell[][]
+  columns: Column[]
+  /** Merged areas; each is at least 2 cells, they never overlap. */
+  merges: CellRange[]
+  rows: Row[]
+}
+
+export type Direction = 'down' | 'left' | 'right' | 'up'
+
+export type Axis = 'col' | 'row'
