@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useRenderLog } from 'react-render-log'
 import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined'
 import CreateIcon from '@mui/icons-material/Create'
 import CropSquareIcon from '@mui/icons-material/CropSquare'
@@ -32,6 +33,9 @@ export const BoardToolbar = ({
   onToolChange,
   tool,
 }: BoardToolbarProps) => {
+  useRenderLog('BoardToolbar', {
+    details: { children, onAddShape, onToolChange, tool },
+  })
   const buttons: ToolbarButton[] = [
     {
       icon: <NearMeOutlinedIcon />,

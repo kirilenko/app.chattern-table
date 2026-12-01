@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useRenderLog } from 'react-render-log'
 import Box from '@mui/material/Box'
 import { fabric } from 'fabric'
 
@@ -12,6 +13,7 @@ export type BoardProps = {
 }
 
 export const Board = ({ onReady, tool }: BoardProps) => {
+  useRenderLog('Board', { details: { onReady, tool } })
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<fabric.Canvas | null>(null)
   const onReadyRef = useRef(onReady)

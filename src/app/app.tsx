@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useRenderLog } from 'react-render-log'
 import Box from '@mui/material/Box'
 import type { fabric } from 'fabric'
 
@@ -13,6 +14,7 @@ import {
 export const App = () => {
   const [tool, setTool] = useState<BoardTool>('select')
   const [canvas, setCanvas] = useState<fabric.Canvas | null>(null)
+  useRenderLog('App', { details: { canvas, tool } })
 
   const handleAddShape = useCallback(
     (shape: BoardShape) => {
