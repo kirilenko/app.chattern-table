@@ -15,6 +15,8 @@ import {
 import {
   CURSOR_COLOR,
   CURSOR_WIDTH,
+  DROP_COLOR,
+  DROP_FILL,
   FONT_FAMILY,
   FONT_SIZE,
   GRID_COLOR,
@@ -109,6 +111,8 @@ export class Table extends fabric.Object {
   declare editingCell: CellAddress | null
   /** Highlighted "+" handle under the pointer (table mode only). */
   declare insertHover: InsertHandle | null
+  /** Cell highlighted while an object is dragged over it (drop target). */
+  declare dropCell: CellAddress | null
   declare tableLayout: TableLayout
 
   declare private textboxes: Map<string, fabric.Textbox>
@@ -134,6 +138,7 @@ export class Table extends fabric.Object {
     this.selection = null
     this.editingCell = null
     this.insertHover = null
+    this.dropCell = null
     this.textboxes = new Map()
     this.measuringTextbox = new fabric.Textbox('', {})
     this.liveObjects = new WeakMap()
@@ -262,6 +267,36 @@ export class Table extends fabric.Object {
    * Uses an already created fabric object for a serialized cell object (an image just loaded from a file,
    * an object dropped from the board), so it is not enlivened and decoded a second time.
    */
+  /** Returns whether the highlighted drop cell changed (the canvas needs a redraw). */
+  setDropCell(address: CellAddress | null): boolean {
+    const same =
+      address?.row === this.dropCell?.row && address?.col === this.dropCell?.col
+    if (same) return false
+    this.dropCell = address
+    this.dirty = true
+    return true
+  }
+
+  /** The cell object under a table-local point: its cell and index in `cell.objects`. */
+  objectAt(local: fabric.Point): { cell: CellAddress; index: number } | null {
+    for (const { address, objects } of this.tableLayout.cells) {
+      for (const slot of objects) {
+        const inside =
+          local.x >= slot.x &&
+          local.x <= slot.x + slot.width &&
+          local.y >= slot.y &&
+          local.y <= slot.y + slot.height
+        if (inside) return { cell: address, index: slot.index }
+      }
+    }
+    return null
+  }
+
+  /** The fabric object the table draws for a serialized cell object, if it is loaded. */
+  liveObjectFor(serialized: CellObject): fabric.Object | undefined {
+    return this.liveObjects.get(serialized)
+  }
+
   adoptLiveObject(serialized: CellObject, live: fabric.Object) {
     live.objectCaching = false
     this.liveObjects.set(serialized, live)
@@ -409,6 +444,7 @@ export class Table extends fabric.Object {
     this.renderGrid(ctx)
     this.renderSelection(ctx)
     this.renderInsertHandles(ctx)
+    this.renderDropCell(ctx)
     ctx.restore()
   }
 
@@ -501,6 +537,25 @@ export class Table extends fabric.Object {
     ctx.moveTo(x, y - arm)
     ctx.lineTo(x, y + arm)
     ctx.stroke()
+  }
+
+  private renderDropCell(ctx: CanvasRenderingContext2D) {
+    if (!this.dropCell) return
+    const box = findCellLayout(this.tableLayout, this.dropCell)?.box
+    if (!box) return
+    ctx.fillStyle = DROP_FILL
+    ctx.fillRect(box.x, box.y, box.width, box.height)
+    ctx.save()
+    ctx.strokeStyle = DROP_COLOR
+    ctx.lineWidth = CURSOR_WIDTH
+    ctx.setLineDash([6, 4])
+    ctx.strokeRect(
+      box.x + CURSOR_WIDTH / 2,
+      box.y + CURSOR_WIDTH / 2,
+      box.width - CURSOR_WIDTH,
+      box.height - CURSOR_WIDTH,
+    )
+    ctx.restore()
   }
 
   private renderSelection(ctx: CanvasRenderingContext2D) {

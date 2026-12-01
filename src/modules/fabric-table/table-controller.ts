@@ -22,6 +22,7 @@ import {
   move,
   pasteGrid,
   rangeSize,
+  removeObject,
   rowCount,
   setColumnWidth,
   setStyle as setStyleIn,
@@ -32,6 +33,7 @@ import {
 } from '@/modules/table-model'
 
 import { addTable } from './add-table'
+import { BoardToCellDrop, findTableAt } from './cell-drop'
 import { CellEditor, type EditorExit } from './cell-editor'
 import { imageFromFile, isImageFile } from './image-file'
 import { type InsertHandle, Table, type TableSelection } from './table'
@@ -42,6 +44,9 @@ const BORDER_HIT = { mouse: 4, touch: 10 }
 
 /** Longest side of an image dropped on the board (outside tables), in scene units. */
 const BOARD_IMAGE_SIZE = 400
+
+/** Pointer movement (screen px) that turns a press on a cell object into dragging it out. */
+const DRAG_THRESHOLD = 6
 
 /** Two pointer downs within this time count as a double click / double tap. */
 const DOUBLE_TAP_MS = 350
@@ -103,6 +108,20 @@ export class TableController {
     startWidth: number
     startX: number
   } | null = null
+  /**
+   * Object being dragged out of a cell (table mode). It becomes a board object only after the pointer
+   * moves a few pixels, so a simple click on it just selects its cell.
+   */
+  private objectDrag: {
+    cell: CellAddress
+    index: number
+    last: fabric.Point
+    object: fabric.Object | null
+    source: Table
+    start: { x: number; y: number }
+  } | null = null
+  /** Board objects dropped into cells (works without table mode). */
+  private readonly boardDrop: BoardToCellDrop
   /** Table props changed for table mode, restored on exit. */
   private savedProps: Pick<
     fabric.Object,
@@ -130,6 +149,11 @@ export class TableController {
     document.addEventListener('cut', this.onCut)
     canvas.getSelectionElement().addEventListener('dragover', this.onDragOver)
     canvas.getSelectionElement().addEventListener('drop', this.onDrop)
+    this.boardDrop = new BoardToCellDrop(canvas, (table, cell, object) => {
+      this.addObjectToCell(table, cell, object)
+      canvas.setActiveObject(table)
+      canvas.requestRenderAll()
+    })
   }
 
   dispose() {
@@ -146,6 +170,7 @@ export class TableController {
       .getSelectionElement()
       .removeEventListener('dragover', this.onDragOver)
     this.canvas.getSelectionElement().removeEventListener('drop', this.onDrop)
+    this.boardDrop.dispose()
     this.listeners.clear()
   }
 
@@ -390,6 +415,11 @@ export class TableController {
     return new fabric.Point(pointer.x, pointer.y)
   }
 
+  /** Pointer in screen pixels of the canvas (independent of zoom), for mouse and touch alike. */
+  private viewportPoint(opt: PointerEvent): { x: number; y: number } {
+    return opt.pointer ?? this.canvas.getPointer(opt.e, true)
+  }
+
   private cellAt(table: Table, opt: PointerEvent): CellAddress | null {
     return table.cellAt(this.scenePoint(opt))
   }
@@ -477,6 +507,20 @@ export class TableController {
 
     if (target === this.table) {
       if (!cell) return
+      const objectHit = local ? target.objectAt(local) : null
+      if (objectHit && !isDouble) {
+        this.editor?.finish('blur')
+        this.select(objectHit.cell, objectHit.cell)
+        const point = this.scenePoint(opt)
+        this.objectDrag = {
+          ...objectHit,
+          last: point,
+          object: null,
+          source: target,
+          start: this.viewportPoint(opt),
+        }
+        return
+      }
       if (isDouble && addressEquals(cell, this.anchor)) {
         this.startEditing()
         return
@@ -505,6 +549,11 @@ export class TableController {
       return
     }
 
+    if (this.objectDrag) {
+      this.dragObject(opt)
+      return
+    }
+
     if (!this.dragging) {
       const { border, handle } = this.hitEdges(opt)
       // Redraw only when the highlighted "+" changes, not on every pointer move.
@@ -519,10 +568,107 @@ export class TableController {
 
   private onMouseUp = () => {
     this.dragging = false
+    this.dropObject()
     const resize = this.resize
     this.resize = null
     if (resize && this.table && this.table.model !== resize.before)
       this.modified(this.table)
+  }
+
+  /** Moves the object being taken out of a cell; on the first real move it leaves the cell. */
+  private dragObject(opt: PointerEvent) {
+    const drag = this.objectDrag
+    if (!drag) return
+    const point = this.scenePoint(opt)
+    drag.last = point
+
+    if (!drag.object) {
+      const position = this.viewportPoint(opt)
+      const distance = Math.hypot(
+        position.x - drag.start.x,
+        position.y - drag.start.y,
+      )
+      if (distance < DRAG_THRESHOLD) return
+      drag.object = this.takeOutOfCell(drag.source, drag.cell, drag.index)
+      if (!drag.object) {
+        this.objectDrag = null
+        return
+      }
+    }
+
+    drag.object.setPositionByOrigin(point, 'center', 'center')
+    drag.object.setCoords()
+    this.highlightDrop(findTableAt(this.canvas, point, drag.object))
+    this.canvas.requestRenderAll()
+  }
+
+  /**
+   * Removes an object from its cell and puts it on the board in its own size (capped), marked as
+   * temporary until the drop, so the history records the whole move as one step.
+   */
+  private takeOutOfCell(
+    table: Table,
+    cell: CellAddress,
+    index: number,
+  ): fabric.Object | null {
+    const serialized = table.model.cells[cell.row]?.[cell.col]?.objects[index]
+    const object = serialized ? table.liveObjectFor(serialized) : undefined
+    if (!serialized || !object) return null
+    table.setModel(removeObject(table.model, cell, index))
+
+    const scaleX = Number(serialized.scaleX ?? 1)
+    const scaleY = Number(serialized.scaleY ?? 1)
+    const size = Math.max(
+      Number(serialized.width ?? 0) * Math.abs(scaleX),
+      Number(serialized.height ?? 0) * Math.abs(scaleY),
+    )
+    const fit = size > BOARD_IMAGE_SIZE ? BOARD_IMAGE_SIZE / size : 1
+    object.set({
+      angle: Number(serialized.angle ?? 0),
+      excludeFromExport: true,
+      objectCaching: true,
+      originX: 'left',
+      originY: 'top',
+      scaleX: scaleX * fit,
+      scaleY: scaleY * fit,
+    })
+    this.canvas.add(object)
+    return object
+  }
+
+  private dropHighlight: Table | null = null
+
+  private highlightDrop(hit: { cell: CellAddress; table: Table } | null) {
+    if (this.dropHighlight && this.dropHighlight !== hit?.table)
+      this.dropHighlight.setDropCell(null)
+    hit?.table.setDropCell(hit.cell)
+    this.dropHighlight = hit?.table ?? null
+  }
+
+  /** Ends a drag out of a cell: into the cell under the pointer, or onto the board. */
+  private dropObject() {
+    const drag = this.objectDrag
+    this.objectDrag = null
+    if (!drag?.object) return
+    const { object, source } = drag
+    this.highlightDrop(null)
+    object.excludeFromExport = false
+
+    const target = findTableAt(this.canvas, drag.last, object)
+    if (target) {
+      this.canvas.remove(object)
+      if (target.table !== source) this.modified(source)
+      this.addObjectToCell(target.table, target.cell, object)
+      this.canvas.setActiveObject(this.table ?? target.table)
+      this.canvas.requestRenderAll()
+      return
+    }
+    // Left on the board: the source table change and the new object are one undo step.
+    this.modified(source)
+    this.canvas.fire('object:modified', { target: object })
+    this.exit()
+    this.canvas.setActiveObject(object)
+    this.canvas.requestRenderAll()
   }
 
   private onObjectRemoved = (opt: fabric.IEvent) => {
@@ -623,20 +769,6 @@ export class TableController {
       this.commit(table, clearContent(table.model, range))
   }
 
-  /** Topmost table with a cell under the scene point. */
-  private tableAt(
-    point: fabric.Point,
-  ): { cell: CellAddress; table: Table } | null {
-    const objects = this.canvas.getObjects()
-    for (let i = objects.length - 1; i >= 0; i--) {
-      const object = objects[i]
-      if (!(object instanceof Table)) continue
-      const cell = object.cellAt(point)
-      if (cell) return { cell, table: object }
-    }
-    return null
-  }
-
   private onDragOver = (event: DragEvent) => {
     if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
   }
@@ -648,7 +780,7 @@ export class TableController {
     event.preventDefault()
     const pointer = this.canvas.getPointer(event)
     const point = new fabric.Point(pointer.x, pointer.y)
-    const target = this.tableAt(point)
+    const target = findTableAt(this.canvas, point)
     void imageFromFile(file).then((image) => {
       if (target) {
         this.addObjectToCell(target.table, target.cell, image)

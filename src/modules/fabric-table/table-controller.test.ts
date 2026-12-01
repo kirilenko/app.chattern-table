@@ -37,6 +37,7 @@ const down = (
   canvas.fire('mouse:down', {
     absolutePointer: point,
     e: new MouseEvent('mousedown', { shiftKey }),
+    pointer: point,
     target,
   })
 
@@ -44,6 +45,7 @@ const moveTo = (point: fabric.Point) =>
   canvas.fire('mouse:move', {
     absolutePointer: point,
     e: new MouseEvent('mousemove'),
+    pointer: point,
     target: table,
   })
 
@@ -504,6 +506,111 @@ describe('clipboard', () => {
 })
 
 describe('objects in cells', () => {
+  const rectIn = (cell: { col: number; row: number }) => {
+    const rect = new fabric.Rect({ fill: 'red', height: 20, width: 40 })
+    controller.addObjectToCell(table, cell, rect)
+    return rect
+  }
+
+  const objectMoving = (object: fabric.Object, point: fabric.Point) =>
+    canvas.fire('object:moving', {
+      absolutePointer: point,
+      e: new MouseEvent('mousemove'),
+      pointer: point,
+      target: object,
+    })
+
+  it('a board object held over a cell lights it up and goes into it on release', () => {
+    vi.useFakeTimers()
+    const rect = new fabric.Rect({ height: 20, left: 500, top: 500, width: 40 })
+    canvas.add(rect)
+    objectMoving(rect, cellPoint(2, 0))
+    expect(table.dropCell).toBeNull()
+    vi.advanceTimersByTime(600)
+    expect(table.dropCell).toEqual({ col: 0, row: 2 })
+    canvas.fire('mouse:up', {})
+    vi.useRealTimers()
+    expect(canvas.getObjects()).not.toContain(rect)
+    expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(1)
+    expect(table.dropCell).toBeNull()
+  })
+
+  it('an object only moved across a table (no pause) stays on the board', () => {
+    vi.useFakeTimers()
+    const rect = new fabric.Rect({ height: 20, left: 500, top: 500, width: 40 })
+    canvas.add(rect)
+    objectMoving(rect, cellPoint(2, 0))
+    vi.advanceTimersByTime(100)
+    canvas.fire('mouse:up', {})
+    vi.useRealTimers()
+    expect(canvas.getObjects()).toContain(rect)
+  })
+
+  it('a table is never dropped into itself', () => {
+    vi.useFakeTimers()
+    objectMoving(table, cellPoint(2, 0))
+    vi.advanceTimersByTime(600)
+    canvas.fire('mouse:up', {})
+    vi.useRealTimers()
+    expect(canvas.getObjects()).toContain(table)
+    expect(table.dropCell).toBeNull()
+  })
+
+  it('in table mode an object is dragged out of its cell onto the board as one step', () => {
+    rectIn({ col: 0, row: 2 })
+    doubleTap(table, cellPoint(0, 0))
+    const modified = vi.fn<(opt: fabric.IEvent) => void>()
+    canvas.on('object:modified', modified)
+    const slot = table.tableLayout.cells.find(
+      (cell) => cell.address.row === 2 && cell.address.col === 0,
+    )!.objects[0]!
+    const onObject = new fabric.Point(slot.x + 5, slot.y + 5)
+
+    down(table, onObject)
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+    moveTo(new fabric.Point(600, 500))
+    canvas.fire('mouse:up', {})
+
+    expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(0)
+    const onBoard = canvas.getObjects().find((object) => object.type === 'rect')
+    expect(onBoard).toBeDefined()
+    expect(onBoard?.excludeFromExport).toBe(false)
+    expect(onBoard?.getCenterPoint().x).toBeCloseTo(600)
+    expect(canvas.getActiveObject()).toBe(onBoard)
+    expect(controller.state.table).toBeNull()
+    expect(modified).toHaveBeenCalled()
+  })
+
+  it('an object dragged out of one cell can be dropped into another cell', () => {
+    rectIn({ col: 0, row: 2 })
+    doubleTap(table, cellPoint(0, 0))
+    const slot = table.tableLayout.cells.find(
+      (cell) => cell.address.row === 2 && cell.address.col === 0,
+    )!.objects[0]!
+    down(table, new fabric.Point(slot.x + 5, slot.y + 5))
+    moveTo(cellPoint(2, 2))
+    expect(table.dropCell).toEqual({ col: 2, row: 2 })
+    canvas.fire('mouse:up', {})
+    expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(0)
+    expect(getCell(table.model, { col: 2, row: 2 }).objects).toHaveLength(1)
+    expect(canvas.getObjects().some((object) => object.type === 'rect')).toBe(
+      false,
+    )
+    expect(controller.state.table).toBe(table)
+  })
+
+  it('a click on a cell object only selects its cell', () => {
+    rectIn({ col: 0, row: 2 })
+    doubleTap(table, cellPoint(0, 0))
+    const slot = table.tableLayout.cells.find(
+      (cell) => cell.address.row === 2 && cell.address.col === 0,
+    )!.objects[0]!
+    down(table, new fabric.Point(slot.x + 5, slot.y + 5))
+    canvas.fire('mouse:up', {})
+    expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(1)
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+  })
+
   it('puts an object into a cell as one step; the table draws it, the canvas does not hold it', () => {
     doubleTap(table, cellPoint(2, 0))
     const modified = vi.fn<(opt: fabric.IEvent) => void>()

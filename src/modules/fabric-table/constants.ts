@@ -22,3 +22,7 @@ export const INSERT_HANDLE_RADIUS = 4
 export const INSERT_HANDLE_HOVER_RADIUS = 9
 export const INSERT_HANDLE_COLOR = '#93c5fd'
 export const INSERT_HANDLE_HOVER_COLOR = '#2563eb'
+
+/** Cell highlighted as a drop target while an object is dragged over it. */
+export const DROP_FILL = 'rgba(37, 99, 235, 0.18)'
+export const DROP_COLOR = '#2563eb'

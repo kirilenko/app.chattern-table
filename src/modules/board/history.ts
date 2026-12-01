@@ -29,6 +29,7 @@ export class BoardHistory {
   private current = ''
   private restoring = false
   private scheduled = false
+  private disposed = false
   private listeners = new Set<Listener>()
   private snapshotState: HistoryState = { canRedo: false, canUndo: false }
 
@@ -49,6 +50,7 @@ export class BoardHistory {
   }
 
   dispose() {
+    this.disposed = true
     this.canvas.off('object:added', this.onChange)
     this.canvas.off('object:removed', this.onChange)
     this.canvas.off('object:modified', this.onChange)
@@ -131,6 +133,8 @@ export class BoardHistory {
     this.notify()
     this.canvas.discardActiveObject()
     this.canvas.loadFromJSON(json, () => {
+      // The board may be gone by now (React StrictMode mounts it twice in development).
+      if (this.disposed) return
       this.canvas.requestRenderAll()
       this.current = this.snapshot()
       this.restoring = false
