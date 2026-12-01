@@ -1,11 +1,11 @@
 import { addressEquals, expandRange, findMerge, getCell, isSingleCell, rangeContainsRange, rangesIntersect, visibleCellsIn } from '../range'
-import type { CellAddress, CellObject, CellRange, TableData } from '../types'
+import type { CellAddress, CellRange, TableData } from '../types'
 import { updateCellsInRange } from './update'
 
 /**
- * Merges the range (expanded to whole merges). Texts of all visible cells are joined with a line break,
- * so nothing typed during a lesson is lost (Excel keeps only the first value). If there is no text,
- * the first object is kept. Other cells are cleared, so "unmerge" does not resurrect old content.
+ * Merges the range (expanded to whole merges). Nothing is lost (Excel keeps only the first value):
+ * texts of all visible cells are joined with a line break, objects are collected in reading order.
+ * Other cells are cleared, so "unmerge" does not resurrect old content.
  */
 export const mergeCells = (data: TableData, range: CellRange): TableData => {
   const area = expandRange(data, range)
@@ -13,11 +13,11 @@ export const mergeCells = (data: TableData, range: CellRange): TableData => {
 
   const visible = visibleCellsIn(data, area).map((address) => getCell(data, address))
   const texts = visible.map((cell) => cell.text).filter((text) => text.trim() !== '')
-  const object: CellObject | null = texts.length ? null : (visible.find((cell) => cell.object)?.object ?? null)
+  const objects = visible.flatMap((cell) => cell.objects)
   const text = texts.join('\n')
 
   const cleared = updateCellsInRange(data, area, (cell, address) =>
-    addressEquals(address, area.start) ? { ...cell, object, text } : { ...cell, object: null, text: '' }
+    addressEquals(address, area.start) ? { ...cell, objects, text } : { ...cell, objects: [], text: '' }
   )
   return {
     ...cleared,

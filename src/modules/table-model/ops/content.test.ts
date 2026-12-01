@@ -4,15 +4,22 @@ import { createTable, MIN_COLUMN_WIDTH } from '../create'
 import { getCell } from '../range'
 import { at, labeledTable, r, texts } from '../test-utils'
 import type { TableData } from '../types'
-import { clearContent, setColumnWidth, setObject, setStyle, setText } from './content'
+import { addObject, clearContent, removeObject, replaceObject, setColumnWidth, setStyle, setText } from './content'
 
 describe('content', () => {
-  it('text and object replace each other', () => {
+  it('text and objects live together', () => {
     let data = setText(createTable(1, 1), at(0, 0), 'x')
-    data = setObject(data, at(0, 0), { type: 'image' })
-    expect(getCell(data, at(0, 0))).toMatchObject({ object: { type: 'image' }, text: '' })
-    data = setText(data, at(0, 0), 'y')
-    expect(getCell(data, at(0, 0))).toMatchObject({ object: null, text: 'y' })
+    data = addObject(data, at(0, 0), { type: 'image' })
+    data = addObject(data, at(0, 0), { type: 'rect' })
+    expect(getCell(data, at(0, 0))).toMatchObject({ objects: [{ type: 'image' }, { type: 'rect' }], text: 'x' })
+    data = replaceObject(data, at(0, 0), 0, { type: 'circle' })
+    data = removeObject(data, at(0, 0), 1)
+    expect(getCell(data, at(0, 0))).toMatchObject({ objects: [{ type: 'circle' }], text: 'x' })
+  })
+
+  it('clearing removes text and objects', () => {
+    const data = addObject(setText(createTable(1, 1), at(0, 0), 'x'), at(0, 0), { type: 'rect' })
+    expect(getCell(clearContent(data, r(0, 0)), at(0, 0))).toMatchObject({ objects: [], text: '' })
   })
 
   it('writes into the visible cell of a merge', () => {

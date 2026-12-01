@@ -12,9 +12,11 @@ export {
 } from './create'
 export { move, tabStep } from './navigation'
 export {
+  addObject,
   clearContent,
+  removeObject,
+  replaceObject,
   setColumnWidth,
-  setObject,
   setRowMinHeight,
   setStyle,
   setText,

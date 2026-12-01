@@ -23,7 +23,7 @@ export const gridSize = (grid: CellGrid): { cols: number; rows: number } => ({
 })
 
 const applyGridCell = (cell: Cell, source: GridCell | undefined): Cell => {
-  const next: Cell = { ...cell, object: null, text: source?.text ?? '' }
+  const next: Cell = { ...cell, objects: [], text: source?.text ?? '' }
   if (source?.align) next.align = source.align
   if (source?.valign) next.valign = source.valign
   if (source?.fill !== undefined) next.fill = source.fill

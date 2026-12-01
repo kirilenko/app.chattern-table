@@ -9,7 +9,7 @@ export const DEFAULT_STYLE: CellStyle = { align: 'left', fill: null, valign: 'to
 
 export const createCell = (patch: Partial<Cell> = {}): Cell => ({
   ...DEFAULT_STYLE,
-  object: null,
+  objects: [],
   text: '',
   ...patch,
 })

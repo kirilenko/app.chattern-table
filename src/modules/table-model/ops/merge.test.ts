@@ -4,7 +4,7 @@ import { createTable } from '../create'
 import { getCell } from '../range'
 import { at, labeledTable, r, texts } from '../test-utils'
 import type { CellObject, TableData } from '../types'
-import { setObject, setStyle, setText } from './content'
+import { addObject, setStyle, setText } from './content'
 import { canMerge, canUnmerge, mergeCells, unmergeCell, unmergeRange } from './merge'
 
 describe('mergeCells', () => {
@@ -19,11 +19,17 @@ describe('mergeCells', () => {
     expect(getCell(data, at(0, 0)).text).toBe('only')
   })
 
-  it('keeps the first object when there is no text', () => {
-    const object: CellObject = { type: 'rect' }
-    const data = mergeCells(setObject(createTable(1, 2), at(0, 1), object), r(0, 0, 0, 1))
-    expect(getCell(data, at(0, 0)).object).toEqual(object)
-    expect(getCell(data, at(0, 1)).object).toBeNull()
+  it('keeps texts and all objects together, objects in reading order', () => {
+    const rect: CellObject = { type: 'rect' }
+    const image: CellObject = { type: 'image' }
+    let data = setText(createTable(2, 2), at(0, 0), 'cat')
+    data = addObject(data, at(0, 1), image)
+    data = addObject(data, at(1, 0), rect)
+    data = setText(data, at(1, 0), 'mat')
+    data = mergeCells(data, r(0, 0, 1, 1))
+    expect(getCell(data, at(0, 0))).toMatchObject({ objects: [image, rect], text: 'cat\nmat' })
+    expect(getCell(data, at(0, 1)).objects).toEqual([])
+    expect(getCell(data, at(1, 0)).objects).toEqual([])
   })
 
   it('swallows merges inside and expands to merges sticking out', () => {

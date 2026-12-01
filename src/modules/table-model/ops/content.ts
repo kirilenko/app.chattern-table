@@ -7,17 +7,30 @@ import { updateCell, updateCellsInRange } from './update'
 export const setStyle = (data: TableData, range: CellRange, patch: Partial<CellStyle>): TableData =>
   updateCellsInRange(data, expandRange(data, range), (cell) => ({ ...cell, ...patch }))
 
-/** Text replaces an object: a cell holds one or the other. */
 export const setText = (data: TableData, address: CellAddress, text: string): TableData =>
-  updateCell(data, masterOf(data, address), (cell) => ({ ...cell, object: null, text }))
+  updateCell(data, masterOf(data, address), (cell) => ({ ...cell, text }))
 
-/** An object replaces text (undo brings it back). `null` removes the object. */
-export const setObject = (data: TableData, address: CellAddress, object: CellObject | null): TableData =>
-  updateCell(data, masterOf(data, address), (cell) => ({ ...cell, object, text: object ? '' : cell.text }))
+/** Appends an object to the cell (dropped from the board, picked from a file, pasted). */
+export const addObject = (data: TableData, address: CellAddress, object: CellObject): TableData =>
+  updateCell(data, masterOf(data, address), (cell) => ({ ...cell, objects: [...cell.objects, object] }))
+
+/** Removes the object at `index` (dragged out of the cell back to the board, or deleted). */
+export const removeObject = (data: TableData, address: CellAddress, index: number): TableData =>
+  updateCell(data, masterOf(data, address), (cell) => ({
+    ...cell,
+    objects: cell.objects.filter((_, i) => i !== index),
+  }))
+
+/** Replaces an object in place (e.g. after it was edited on the board and put back). */
+export const replaceObject = (data: TableData, address: CellAddress, index: number, object: CellObject): TableData =>
+  updateCell(data, masterOf(data, address), (cell) => ({
+    ...cell,
+    objects: cell.objects.map((item, i) => (i === index ? object : item)),
+  }))
 
 export const clearContent = (data: TableData, range: CellRange): TableData =>
   updateCellsInRange(data, expandRange(data, range), (cell) =>
-    cell.text === '' && !cell.object ? cell : { ...cell, object: null, text: '' }
+    cell.text === '' && !cell.objects.length ? cell : { ...cell, objects: [], text: '' }
   )
 
 export const setColumnWidth = (data: TableData, col: number, width: number): TableData => ({

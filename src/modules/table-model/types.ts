@@ -11,9 +11,9 @@ export type CellStyle = {
   valign: VerticalAlign
 }
 
-/** A cell holds text OR an object, never both. */
+/** A cell holds text and any number of board objects (pictures, shapes, drawings, even another table). */
 export type Cell = CellStyle & {
-  object: CellObject | null
+  objects: CellObject[]
   text: string
 }
 
