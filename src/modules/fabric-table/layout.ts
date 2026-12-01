@@ -10,7 +10,12 @@ import {
   type VerticalAlign,
 } from '@/modules/table-model'
 
-import { CELL_PADDING, OBJECT_GAP, OBJECT_MAX_HEIGHT } from './constants'
+import {
+  CELL_PADDING,
+  FIT_MAX_COLUMN_WIDTH,
+  OBJECT_GAP,
+  OBJECT_MAX_HEIGHT,
+} from './constants'
 
 export type Rect = { height: number; width: number; x: number; y: number }
 
@@ -218,3 +223,40 @@ export const findCellLayout = (
     (cell) =>
       cell.address.row === address.row && cell.address.col === address.col,
   )
+
+/**
+ * Width that fits the widest cell of a column (double click on its border): the longest text line
+ * without wrapping, or the cell's objects in one row at their in-cell size, whichever is wider.
+ * Merges spanning several columns are skipped (like Excel). `null` for an empty column.
+ */
+export const fitColumnWidth = (
+  data: TableData,
+  col: number,
+  measure: Measure,
+  textWidth: (text: string, cell: Cell) => number,
+): number | null => {
+  let needed = 0
+  data.cells.forEach((cells, row) => {
+    const address = { col, row }
+    const cell = cells[col]
+    if (!cell || isCovered(data, address)) return
+    const area = cellArea(data, address)
+    if (area.start.col !== area.end.col) return
+
+    const objectWidths = cell.objects
+      .map((object) => {
+        const size = measure.object(object)
+        if (size.width <= 0 || size.height <= 0) return 0
+        return size.width * Math.min(1, OBJECT_MAX_HEIGHT / size.height)
+      })
+      .filter((width) => width > 0)
+    const objects =
+      objectWidths.reduce((sum, width) => sum + width, 0) +
+      Math.max(0, objectWidths.length - 1) * OBJECT_GAP
+    const text = cell.text ? textWidth(cell.text, cell) : 0
+    if (objects || text)
+      needed = Math.max(needed, Math.max(objects, text) + 2 * CELL_PADDING)
+  })
+  // A pixel of slack, so the measured text does not wrap on rounding.
+  return needed ? Math.min(FIT_MAX_COLUMN_WIDTH, Math.ceil(needed) + 1) : null
+}

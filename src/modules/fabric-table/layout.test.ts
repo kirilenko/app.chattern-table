@@ -11,11 +11,17 @@ import {
   type TableData,
 } from '@/modules/table-model'
 
-import { CELL_PADDING, OBJECT_GAP, OBJECT_MAX_HEIGHT } from './constants'
+import {
+  CELL_PADDING,
+  FIT_MAX_COLUMN_WIDTH,
+  OBJECT_GAP,
+  OBJECT_MAX_HEIGHT,
+} from './constants'
 import {
   columnAt,
   computeLayout,
   findCellLayout,
+  fitColumnWidth,
   type Measure,
   rowAt,
 } from './layout'
@@ -134,5 +140,41 @@ describe('hit-test helpers', () => {
   it('returns -1 outside the table', () => {
     expect(columnAt(layout, -1)).toBe(-1)
     expect(rowAt(layout, 81)).toBe(-1)
+  })
+})
+
+describe('fitColumnWidth', () => {
+  /** Fake text width: 10px per character of the longest line. */
+  const textWidth = (text: string) =>
+    Math.max(...text.split('\n').map((line) => line.length)) * 10
+
+  it('fits the longest text line, without wrapping', () => {
+    let data = setText(table(2, 1), { col: 0, row: 0 }, 'abc\nabcdef')
+    data = setText(data, { col: 0, row: 1 }, 'ab')
+    expect(fitColumnWidth(data, 0, measure, textWidth)).toBe(
+      60 + 2 * CELL_PADDING + 1,
+    )
+  })
+
+  it('fits objects in one row, at their in-cell size', () => {
+    let data = addObject(table(1, 1), { col: 0, row: 0 }, shape(40, 30))
+    data = addObject(data, { col: 0, row: 0 }, shape(40, 2 * OBJECT_MAX_HEIGHT))
+    // The tall one is shown at half size: 20px wide.
+    expect(fitColumnWidth(data, 0, measure, textWidth)).toBe(
+      40 + OBJECT_GAP + 20 + 2 * CELL_PADDING + 1,
+    )
+  })
+
+  it('skips merges spanning several columns and returns null for an empty column', () => {
+    let data = setText(table(1, 2), { col: 0, row: 0 }, 'a long merged title')
+    data = mergeCells(data, cellRange({ col: 0, row: 0 }, { col: 1, row: 0 }))
+    expect(fitColumnWidth(data, 0, measure, textWidth)).toBeNull()
+  })
+
+  it('never goes wider than the limit', () => {
+    const data = setText(table(1, 1), { col: 0, row: 0 }, 'x'.repeat(200))
+    expect(fitColumnWidth(data, 0, measure, textWidth)).toBe(
+      FIT_MAX_COLUMN_WIDTH,
+    )
   })
 })

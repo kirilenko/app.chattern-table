@@ -453,6 +453,45 @@ describe('"+" handles and column resize', () => {
     up()
   })
 
+  const doubleClick = (point: fabric.Point) => {
+    down(table, point)
+    up()
+    down(table, point)
+    up()
+  }
+
+  it('double click on a column border fits the column to its widest cell', () => {
+    table.setModel(setText(table.model, { col: 0, row: 2 }, 'hi'))
+    const modified = vi.fn<(opt: fabric.IEvent) => void>()
+    canvas.on('object:modified', modified)
+    doubleClick(new fabric.Point(100, 100))
+    const width = table.model.columns[0]!.width
+    expect(width).toBeLessThan(100)
+    expect(width).toBeGreaterThanOrEqual(32)
+    expect(modified).toHaveBeenCalledTimes(1)
+    // The text still fits on one line.
+    expect(table.tableLayout.rowY[3]! - table.tableLayout.rowY[2]!).toBe(40)
+  })
+
+  it('double click on an empty column border restores the default width', () => {
+    down(table, new fabric.Point(301, 100))
+    moveTo(new fabric.Point(400, 100))
+    up()
+    expect(table.model.columns[2]!.width).toBeGreaterThan(150)
+    doubleClick(new fabric.Point(table.width!, 100))
+    expect(table.model.columns[2]!.width).toBe(120)
+  })
+
+  it('double click on a row border drops the manual height and fits the content', () => {
+    down(table, new fabric.Point(50, 41))
+    moveTo(new fabric.Point(50, 141))
+    up()
+    expect(table.model.rows[0]!.minHeight).toBe(140)
+    doubleClick(new fabric.Point(50, 140))
+    expect(table.model.rows[0]!.minHeight).toBe(40)
+    expect(table.tableLayout.rowY[1]).toBe(40)
+  })
+
   it('handles and borders keep their screen size when zoomed', () => {
     canvas.setZoom(2)
     // 14 screen px above the table at zoom 2 is 7 scene units.

@@ -35,6 +35,7 @@ import {
   columnAt,
   computeLayout,
   findCellLayout,
+  fitColumnWidth,
   type Measure,
   type Rect,
   rowAt,
@@ -326,6 +327,19 @@ export class Table extends fabric.Object {
   override toObject(propertiesToInclude?: string[]): SerializedTable {
     const base = super.toObject(propertiesToInclude) as SerializedTable
     return { ...base, model: this.model, tableId: this.tableId }
+  }
+
+  /** Width that fits the widest cell of the column (`null` for an empty column). */
+  fitColumnWidth(col: number): number | null {
+    // fabric.Text never wraps: its width is the longest line, measured with the cell's font.
+    const line = new fabric.Text('', {})
+    return fitColumnWidth(this.model, col, this.measure(), (text, cell) => {
+      const { fill, fontFamily, fontSize, lineHeight } =
+        cellTextboxOptions(cell)
+      line.set({ fill, fontFamily, fontSize, lineHeight, text })
+      line.initDimensions()
+      return line.width!
+    })
   }
 
   private measure(): Measure {

@@ -26,3 +26,6 @@ export const INSERT_HANDLE_HOVER_COLOR = '#2563eb'
 /** Cell highlighted as a drop target while an object is dragged over it. */
 export const DROP_FILL = 'rgba(37, 99, 235, 0.18)'
 export const DROP_COLOR = '#2563eb'
+
+/** Auto-fit (double click on a column border) never makes a column wider than this. */
+export const FIT_MAX_COLUMN_WIDTH = 480

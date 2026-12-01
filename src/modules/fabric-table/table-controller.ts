@@ -16,6 +16,8 @@ import {
   type CellStyle,
   clampAddress,
   clearContent,
+  DEFAULT_COLUMN_WIDTH,
+  DEFAULT_ROW_HEIGHT,
   deleteColumns,
   deleteRows,
   type Direction,
@@ -134,6 +136,9 @@ export class TableController {
     fabric.Object,
     'hasControls' | 'hoverCursor' | 'lockMovementX' | 'lockMovementY'
   > | null = null
+  /** Last pointer down on a row/column border, to recognise a double click (fit to content). */
+  private lastBorderDown:
+    (InsertHandle & { table: Table; time: number }) | null = null
   /** Last pointer down, to recognise a double tap on a table (enter mode) or a cell (edit). */
   private lastDown: {
     cell: CellAddress | null
@@ -452,6 +457,25 @@ export class TableController {
     return { border, handle, local }
   }
 
+  /**
+   * Double click on a border: a column takes the width of its widest cell, a row drops its manual
+   * height and fits its content again (never below the default height). One undo step.
+   */
+  private fitToContent({ axis, index }: InsertHandle) {
+    const table = this.table
+    if (!table) return
+    const model =
+      axis === 'col'
+        ? setColumnWidth(
+            table.model,
+            index,
+            table.fitColumnWidth(index) ?? DEFAULT_COLUMN_WIDTH,
+          )
+        : setRowMinHeight(table.model, index, DEFAULT_ROW_HEIGHT)
+    this.commit(table, model)
+    this.select(this.anchor, this.focus)
+  }
+
   /** Inserts a row or column at a "+" handle; the cursor goes to the new line. */
   private insertAt({ axis, index }: InsertHandle) {
     this.structural((model) =>
@@ -493,6 +517,20 @@ export class TableController {
     }
     if (border && local && target === this.table) {
       this.editor?.finish('blur')
+      const last = this.lastBorderDown
+      const isDoubleOnBorder =
+        !!last &&
+        last.table === this.table &&
+        last.axis === border.axis &&
+        last.index === border.index &&
+        now - last.time < DOUBLE_TAP_MS
+      this.lastBorderDown = isDoubleOnBorder
+        ? null
+        : { ...border, table: this.table, time: now }
+      if (isDoubleOnBorder) {
+        this.fitToContent(border)
+        return
+      }
       const { colX, rowY } = this.table.tableLayout
       const edges = border.axis === 'col' ? colX : rowY
       this.resize = {
