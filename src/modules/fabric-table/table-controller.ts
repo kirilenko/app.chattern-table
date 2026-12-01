@@ -197,9 +197,11 @@ export class TableController {
       range: TableSelection['range'],
     ) => { cursor: CellAddress; focus?: CellAddress; model: TableData },
   ) {
+    // A toolbar button pressed while typing first saves the text, then acts.
+    this.editor?.finish('enter')
     const table = this.table
     const range = table?.selection?.range
-    if (!table || !range || this.editor) return
+    if (!table || !range) return
     const result = operation(table.model, range)
     if (result.model === table.model) return
     this.commit(table, result.model)
