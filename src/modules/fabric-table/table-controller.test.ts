@@ -816,6 +816,76 @@ describe('objects in cells', () => {
       expect(shown().width).toBeGreaterThan(84)
     })
 
+    /** Enlarges the selected object to `width` by its bottom-right corner. */
+    const resizeTo = (width: number) => {
+      const { rect, x, y } = corner()
+      down(table, new fabric.Point(x, y))
+      moveTo(new fabric.Point(rect.x + width, y))
+      canvas.fire('mouse:up', {})
+    }
+    /** Presses the middle of the selected object and drags it to `point`. */
+    const dragSelectedTo = (point: fabric.Point) => {
+      const rect = shown()
+      down(
+        table,
+        new fabric.Point(rect.x + rect.width / 2, rect.y + rect.height / 2),
+      )
+      moveTo(point)
+      canvas.fire('mouse:up', {})
+    }
+
+    it('a resized object moved a little and dropped in its own cell keeps its size', () => {
+      rectIn({ col: 0, row: 2 })
+      select()
+      resizeTo(70)
+      const model = table.model
+      const modified = vi.fn<(opt: fabric.IEvent) => void>()
+      canvas.on('object:modified', modified)
+      const rect = shown()
+      dragSelectedTo(
+        new fabric.Point(
+          rect.x + rect.width / 2 + 10,
+          rect.y + rect.height / 2 + 8,
+        ),
+      )
+      expect(shown().width).toBeCloseTo(70)
+      expect(table.model).toBe(model)
+      expect(modified).not.toHaveBeenCalled()
+      expect(table.selectedObject).toEqual({
+        cell: { col: 0, row: 2 },
+        index: 0,
+      })
+      expect(canvas.getObjects().some((object) => object.type === 'rect')).toBe(
+        false,
+      )
+    })
+
+    it('a tall object moved a little stays in its cell (the row does not shrink under the pointer)', () => {
+      const tall = new fabric.Rect({ height: 150, strokeWidth: 0, width: 20 })
+      controller.addObjectToCell(table, { col: 0, row: 2 }, tall)
+      select()
+      const model = table.model
+      const rect = shown()
+      // Near the bottom of the tall row: after an early removal this point would be outside the row.
+      dragSelectedTo(
+        new fabric.Point(rect.x + rect.width / 2, rect.y + rect.height - 5),
+      )
+      expect(table.model).toBe(model)
+      expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(1)
+      expect(table.hiddenObject).toBeNull()
+    })
+
+    it('a resized object moved to another cell keeps its size there', () => {
+      rectIn({ col: 0, row: 2 })
+      select()
+      resizeTo(70)
+      dragSelectedTo(cellPoint(2, 2))
+      const [object] = getCell(table.model, { col: 2, row: 2 }).objects
+      expect(object).toMatchObject({ cellSized: true })
+      const slot = table.objectRect({ cell: { col: 2, row: 2 }, index: 0 })!
+      expect(slot.width).toBeCloseTo(70)
+    })
+
     it('a user-sized object is not cut by the automatic height limit', () => {
       const tall = new fabric.Rect({ height: 400, strokeWidth: 0, width: 20 })
       controller.addObjectToCell(table, { col: 0, row: 2 }, tall)

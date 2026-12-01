@@ -44,6 +44,7 @@ import {
 import { addTable } from './add-table'
 import { BoardToCellDrop, findTableAt } from './cell-drop'
 import { CellEditor, type EditorExit } from './cell-editor'
+import { isUserSized, USER_SIZED_KEY } from './layout'
 import {
   type CellObjectRef,
   type InsertHandle,
@@ -54,6 +55,18 @@ import {
 /** Hit areas in screen pixels: a finger needs more room than a mouse. */
 const HANDLE_HIT = { mouse: 10, touch: 18 }
 const BORDER_HIT = { mouse: 4, touch: 10 }
+
+/** An object taken out of its cell, with what is needed to put it back unchanged. */
+type TakenObject = {
+  /** Table model before the object was taken out. */
+  before: TableData
+  cell: CellAddress
+  /** Scale factor applied to fit the board (≤ 1). */
+  fit: number
+  index: number
+  object: fabric.Object
+  serialized: CellObject
+}
 
 /** Smallest width a cell object can be resized to, in table units. */
 const MIN_OBJECT_SIZE = 12
@@ -150,7 +163,8 @@ export class TableController {
     cell: CellAddress
     index: number
     last: fabric.Point
-    object: fabric.Object | null
+    /** Set once the object has left its cell. */
+    taken: TakenObject | null
     source: Table
     start: { x: number; y: number }
   } | null = null
@@ -226,8 +240,15 @@ export class TableController {
    * Puts a board object (an image, a shape, a drawing, another table) into a cell, after the cell's
    * existing content; one undo step. The object itself is not on the canvas, the table draws it.
    */
-  addObjectToCell(table: Table, cell: CellAddress, object: fabric.Object) {
+  addObjectToCell(
+    table: Table,
+    cell: CellAddress,
+    object: fabric.Object,
+    { userSized = false } = {},
+  ) {
     const serialized = object.toObject() as CellObject
+    // fabric does not serialize our own key: a size set by the user is carried over explicitly.
+    if (userSized) serialized[USER_SIZED_KEY] = true
     table.adoptLiveObject(serialized, object)
     this.commit(table, addObject(table.model, cell, serialized))
     if (table === this.table) this.select(this.anchor, this.focus)
@@ -638,9 +659,9 @@ export class TableController {
         this.objectDrag = {
           ...objectHit,
           last: point,
-          object: null,
           source: target,
           start: this.viewportPoint(opt),
+          taken: null,
         }
         return
       }
@@ -738,23 +759,23 @@ export class TableController {
     const point = this.scenePoint(opt)
     drag.last = point
 
-    if (!drag.object) {
+    if (!drag.taken) {
       const position = this.viewportPoint(opt)
       const distance = Math.hypot(
         position.x - drag.start.x,
         position.y - drag.start.y,
       )
       if (distance < DRAG_THRESHOLD) return
-      drag.object = this.takeOutOfCell(drag.source, drag.cell, drag.index)
-      if (!drag.object) {
+      drag.taken = this.takeOutOfCell(drag.source, drag.cell, drag.index)
+      if (!drag.taken) {
         this.objectDrag = null
         return
       }
     }
-
-    drag.object.setPositionByOrigin(point, 'center', 'center')
-    drag.object.setCoords()
-    this.highlightDrop(findTableAt(this.canvas, point, drag.object))
+    const { object } = drag.taken
+    object.setPositionByOrigin(point, 'center', 'center')
+    object.setCoords()
+    this.highlightDrop(findTableAt(this.canvas, point, object))
     this.canvas.requestRenderAll()
   }
 
@@ -766,11 +787,13 @@ export class TableController {
     table: Table,
     cell: CellAddress,
     index: number,
-  ): fabric.Object | null {
-    const serialized = table.model.cells[cell.row]?.[cell.col]?.objects[index]
+  ): TakenObject | null {
+    const before = table.model
+    const serialized = before.cells[cell.row]?.[cell.col]?.objects[index]
     const object = serialized ? table.liveObjectFor(serialized) : undefined
     if (!serialized || !object) return null
-    table.setModel(removeObject(table.model, cell, index))
+    // Hidden, not removed yet: the layout must not change under the pointer while dragging.
+    table.setHiddenObject({ cell, index })
 
     const scaleX = Number(serialized.scaleX ?? 1)
     const scaleY = Number(serialized.scaleY ?? 1)
@@ -789,7 +812,16 @@ export class TableController {
       scaleY: scaleY * fit,
     })
     this.canvas.add(object)
-    return object
+    return { before, cell, fit, index, object, serialized }
+  }
+
+  /**
+   * Removes a taken object from its table for good (it went to the board or another cell). The model
+   * change comes first: until then the table would place the shared fabric object back into the cell.
+   */
+  private removeTaken(table: Table, { before, cell, index }: TakenObject) {
+    table.setModel(removeObject(before, cell, index))
+    table.setHiddenObject(null)
   }
 
   private dropHighlight: Table | null = null
@@ -805,21 +837,43 @@ export class TableController {
   private dropObject() {
     const drag = this.objectDrag
     this.objectDrag = null
-    if (!drag?.object) return
-    const { object, source } = drag
+    if (!drag?.taken) return
+    const { source } = drag
+    const { fit, object, serialized } = drag.taken
     this.highlightDrop(null)
     object.excludeFromExport = false
 
     const target = findTableAt(this.canvas, drag.last, object)
-    if (target) {
-      this.canvas.remove(object)
-      if (target.table !== source) this.modified(source)
-      this.addObjectToCell(target.table, target.cell, object)
-      this.canvas.setActiveObject(this.table ?? target.table)
+    if (!target) {
+      this.removeTaken(source, drag.taken)
+      this.finishOnBoard(source, object)
+      return
+    }
+    this.canvas.remove(object)
+
+    if (target.table === source && addressEquals(target.cell, drag.cell)) {
+      // Back into its own cell: nothing changed, the object returns exactly as it was.
+      source.adoptLiveObject(serialized, object)
+      source.setHiddenObject(null)
+      source.relayout()
+      this.select(drag.cell, drag.cell, { cell: drag.cell, index: drag.index })
+      this.canvas.setActiveObject(source)
       this.canvas.requestRenderAll()
       return
     }
-    this.finishOnBoard(source, object)
+
+    // Into another cell: keep the size from the cell, not the one limited for the board.
+    object.set({
+      scaleX: (object.scaleX ?? 1) / fit,
+      scaleY: (object.scaleY ?? 1) / fit,
+    })
+    this.removeTaken(source, drag.taken)
+    if (target.table !== source) this.modified(source)
+    this.addObjectToCell(target.table, target.cell, object, {
+      userSized: isUserSized(serialized),
+    })
+    this.canvas.setActiveObject(this.table ?? target.table)
+    this.canvas.requestRenderAll()
   }
 
   /** A cell object left on the board: the source table change and the new object are one undo step. */
@@ -853,11 +907,12 @@ export class TableController {
     const center = rect
       ? table.toScenePoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
       : table.getCenterPoint()
-    const object = this.takeOutOfCell(table, ref.cell, ref.index)
-    if (!object) return
-    object.setPositionByOrigin(center, 'center', 'center')
-    object.setCoords()
-    this.finishOnBoard(table, object)
+    const taken = this.takeOutOfCell(table, ref.cell, ref.index)
+    if (!taken) return
+    this.removeTaken(table, taken)
+    taken.object.setPositionByOrigin(center, 'center', 'center')
+    taken.object.setCoords()
+    this.finishOnBoard(table, taken.object)
   }
 
   private onObjectRemoved = (opt: fabric.IEvent) => {

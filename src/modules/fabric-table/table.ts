@@ -121,6 +121,11 @@ export class Table extends fabric.Object {
   declare dropCell: CellAddress | null
   /** Object selected inside a cell (table mode): it can be dragged out, deleted or moved to the board. */
   declare selectedObject: CellObjectRef | null
+  /**
+   * Object being dragged out of its cell: not drawn and not hit, but still in the model, so the layout
+   * (and the cell under the pointer) stays as the user saw it until the drop.
+   */
+  declare hiddenObject: CellObjectRef | null
   declare tableLayout: TableLayout
 
   declare private textboxes: Map<string, fabric.Textbox>
@@ -148,6 +153,7 @@ export class Table extends fabric.Object {
     this.insertHover = null
     this.dropCell = null
     this.selectedObject = null
+    this.hiddenObject = null
     this.textboxes = new Map()
     this.measuringTextbox = new fabric.Textbox('', {})
     this.liveObjects = new WeakMap()
@@ -293,6 +299,21 @@ export class Table extends fabric.Object {
    * an object dropped from the board), so it is not enlivened and decoded a second time.
    */
   /** Returns whether the highlighted drop cell changed (the canvas needs a redraw). */
+  setHiddenObject(ref: CellObjectRef | null) {
+    this.hiddenObject = ref
+    this.dirty = true
+  }
+
+  private isHidden(cell: CellAddress, index: number): boolean {
+    const hidden = this.hiddenObject
+    return (
+      !!hidden &&
+      hidden.index === index &&
+      hidden.cell.row === cell.row &&
+      hidden.cell.col === cell.col
+    )
+  }
+
   setSelectedObject(ref: CellObjectRef | null) {
     this.selectedObject = ref
     this.dirty = true
@@ -323,6 +344,7 @@ export class Table extends fabric.Object {
 
   /** Corner handle of the selected object within `radius` screen pixels of a table-local point. */
   objectHandleAt(local: fabric.Point, radius: number): number | null {
+    if (this.hiddenObject) return null
     const frame = this.selectedObject && this.objectFrame(this.selectedObject)
     if (!frame) return null
     const unit = this.screenUnits()
@@ -384,7 +406,8 @@ export class Table extends fabric.Object {
           local.x <= slot.x + slot.width &&
           local.y >= slot.y &&
           local.y <= slot.y + slot.height
-        if (inside) return { cell: address, index: slot.index }
+        if (inside && !this.isHidden(address, slot.index))
+          return { cell: address, index: slot.index }
       }
     }
     return null
@@ -541,7 +564,8 @@ export class Table extends fabric.Object {
     for (const { address, objects } of cells) {
       const cell = this.model.cells[address.row]![address.col]!
       for (const slot of objects) {
-        this.liveObjects.get(cell.objects[slot.index]!)?.render(ctx)
+        if (!this.isHidden(address, slot.index))
+          this.liveObjects.get(cell.objects[slot.index]!)?.render(ctx)
       }
       const editing =
         this.editingCell?.row === address.row &&
@@ -691,6 +715,8 @@ export class Table extends fabric.Object {
 
   /** A frame with corner squares around the selected cell object, like a selected board object. */
   private renderSelectedObject(ctx: CanvasRenderingContext2D) {
+    // While dragged out, the object is drawn by the canvas; no frame around its empty slot.
+    if (this.hiddenObject) return
     const frame = this.selectedObject && this.objectFrame(this.selectedObject)
     if (!frame) return
     const unit = this.screenUnits()
