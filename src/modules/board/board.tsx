@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
 import { fabric } from 'fabric'
 
-import { applyTool, type BoardTool } from './tools/tools'
+import { applyTool, type BoardTool } from './tools'
 import { attachViewportControls } from './viewport'
 
 export type BoardProps = {

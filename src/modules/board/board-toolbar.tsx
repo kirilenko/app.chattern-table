@@ -11,7 +11,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 
-import type { BoardShape, BoardTool } from './tools/tools'
+import type { BoardShape, BoardTool } from './tools'
 
 export type BoardToolbarProps = {
   /** Extra controls from other modules (e.g. "insert table"), rendered after the board's own tools. */
