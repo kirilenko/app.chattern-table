@@ -247,7 +247,7 @@ export class Table extends fabric.Object {
         used.add(key)
         let textbox = this.textboxes.get(key)
         if (!textbox) {
-          textbox = new fabric.Textbox('', {})
+          textbox = new fabric.Textbox('', { objectCaching: false })
           this.textboxes.set(key, textbox)
         }
         textbox.set({
@@ -290,7 +290,10 @@ export class Table extends fabric.Object {
         [serialized],
         ([live]: fabric.Object[]) => {
           this.loading.delete(serialized)
-          if (live) this.liveObjects.set(serialized, live)
+          if (live) {
+            live.objectCaching = false
+            this.liveObjects.set(serialized, live)
+          }
           this.syncChildren()
           this.dirty = true
           this.canvas?.requestRenderAll()
@@ -386,7 +389,9 @@ export class Table extends fabric.Object {
 
 Object.assign(Table.prototype, {
   cacheProperties: [...fabric.Object.prototype.cacheProperties!, 'model'],
-  objectCaching: true,
+  // No bitmap cache: a cached table is drawn as an image at fractional coordinates and its text gets
+  // blurry (well visible on retina). Children are drawn directly for the same reason.
+  objectCaching: false,
   stateProperties: [...fabric.Object.prototype.stateProperties!, 'model'],
   strokeWidth: 0,
   type: 'table',
