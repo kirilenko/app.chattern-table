@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined'
 import CreateIcon from '@mui/icons-material/Create'
 import CropSquareIcon from '@mui/icons-material/CropSquare'
@@ -14,8 +14,9 @@ import Tooltip from '@mui/material/Tooltip'
 import type { BoardShape, BoardTool } from './tools'
 
 export type BoardToolbarProps = {
-  /** Extra controls from other modules (e.g. "insert table"), rendered after the board's own tools. */
-  children?: ReactNode
+  /** Extra controls from other modules (e.g. "insert table"), rendered after the board's own tools.
+   * An element, not any ReactNode, so `children && …` cannot leak a `0` or `''` into the toolbar. */
+  children?: ReactElement
   onAddShape: (shape: BoardShape) => void
   onToolChange: (tool: BoardTool) => void
   tool: BoardTool
@@ -59,11 +60,11 @@ export const BoardToolbar = ({ children, onAddShape, onToolChange, tool }: Board
         </IconButton>
       </Tooltip>
     ))}
-    {children ? (
+    {children && (
       <>
         <Divider flexItem orientation="vertical" />
         {children}
       </>
-    ) : null}
+    )}
   </Paper>
 )
