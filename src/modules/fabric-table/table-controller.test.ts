@@ -415,6 +415,44 @@ describe('"+" handles and column resize', () => {
     expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
   })
 
+  it('dragging a row border sets the row height live, one undo step on release', () => {
+    const modified = vi.fn<(opt: fabric.IEvent) => void>()
+    canvas.on('object:modified', modified)
+    down(table, new fabric.Point(50, 41))
+    moveTo(new fabric.Point(50, 101))
+    expect(table.model.rows[0]?.minHeight).toBe(100)
+    expect(table.height).toBe(180)
+    expect(modified).not.toHaveBeenCalled()
+    up()
+    expect(modified).toHaveBeenCalledTimes(1)
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+  })
+
+  it('a row never gets shorter than its content', () => {
+    table.setModel(setText(table.model, { col: 0, row: 2 }, 'a\nb\nc\nd'))
+    const contentHeight =
+      table.tableLayout.rowY[3]! - table.tableLayout.rowY[2]!
+    expect(contentHeight).toBeGreaterThan(40)
+    const bottom = table.tableLayout.rowY[3]!
+    down(table, new fabric.Point(50, bottom))
+    moveTo(new fabric.Point(50, bottom - 60))
+    up()
+    expect(table.tableLayout.rowY[3]! - table.tableLayout.rowY[2]!).toBe(
+      contentHeight,
+    )
+  })
+
+  it('dragging starts from the drawn height, so a tall row does not jump', () => {
+    table.setModel(setText(table.model, { col: 0, row: 2 }, 'a\nb\nc\nd'))
+    const top = table.tableLayout.rowY[2]!
+    const bottom = table.tableLayout.rowY[3]!
+    down(table, new fabric.Point(50, bottom))
+    moveTo(new fabric.Point(50, bottom + 10))
+    // Sizes are stored in whole pixels.
+    expect(table.tableLayout.rowY[3]! - top).toBeCloseTo(bottom - top + 10, 0)
+    up()
+  })
+
   it('handles and borders keep their screen size when zoomed', () => {
     canvas.setZoom(2)
     // 14 screen px above the table at zoom 2 is 7 scene units.

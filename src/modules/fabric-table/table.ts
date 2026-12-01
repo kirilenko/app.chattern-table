@@ -200,14 +200,30 @@ export class Table extends fabric.Object {
     return null
   }
 
-  /** Column whose right border is within `tolerance` screen pixels of a table-local point. */
-  columnBorderAt(local: fabric.Point, tolerance: number): number | null {
+  /**
+   * The row or column border within `tolerance` screen pixels of a table-local point: the column whose
+   * right edge or the row whose bottom edge it is. At a crossing the nearer border wins.
+   */
+  borderAt(local: fabric.Point, tolerance: number): InsertHandle | null {
     const unit = this.screenUnits()
-    if (local.y < 0 || local.y > this.height!) return null
-    const { colX } = this.tableLayout
-    for (let i = colX.length - 1; i >= 1; i--) {
-      if (Math.abs(local.x - colX[i]!) / unit.x <= tolerance) return i - 1
+    const width = this.width!
+    const height = this.height!
+    const nearest = (edges: number[], value: number, scale: number) => {
+      let best: { distance: number; index: number } | null = null
+      for (let i = 1; i < edges.length; i++) {
+        const distance = Math.abs(value - edges[i]!) / scale
+        if (distance <= tolerance && (!best || distance < best.distance))
+          best = { distance, index: i - 1 }
+      }
+      return best
     }
+    const insideY = local.y >= 0 && local.y <= height
+    const insideX = local.x >= 0 && local.x <= width
+    const col = insideY ? nearest(this.tableLayout.colX, local.x, unit.x) : null
+    const row = insideX ? nearest(this.tableLayout.rowY, local.y, unit.y) : null
+    if (col && (!row || col.distance <= row.distance))
+      return { axis: 'col', index: col.index }
+    if (row) return { axis: 'row', index: row.index }
     return null
   }
 

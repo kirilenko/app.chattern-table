@@ -31,6 +31,7 @@ import {
   removeObject,
   rowCount,
   setColumnWidth,
+  setRowMinHeight,
   setStyle as setStyleIn,
   type TableData,
   tableFromGrid,
@@ -103,12 +104,16 @@ export class TableController {
   private focus: CellAddress = { col: 0, row: 0 }
   private editor: CellEditor | null = null
   private dragging = false
-  /** Column border being dragged: width follows the pointer, one undo step on release. */
+  /**
+   * Row or column border being dragged: the size follows the pointer, one undo step on release.
+   * A row gets a minimum height: it can be taller than its content, never shorter.
+   */
   private resize: {
+    axis: 'col' | 'row'
     before: TableData
-    col: number
-    startWidth: number
-    startX: number
+    index: number
+    start: number
+    startSize: number
   } | null = null
   /**
    * Object being dragged out of a cell (table mode). It becomes a board object only after the pointer
@@ -431,7 +436,7 @@ export class TableController {
     return event.type.startsWith('touch') || event.pointerType === 'touch'
   }
 
-  /** "+" under the pointer, or a column border to drag, for the table in table mode. */
+  /** "+" under the pointer, or a row/column border to drag, for the table in table mode. */
   private hitEdges(opt: PointerEvent) {
     const table = this.table
     if (!table) return { border: null, handle: null }
@@ -443,7 +448,7 @@ export class TableController {
     )
     const border = handle
       ? null
-      : table.columnBorderAt(local, touch ? BORDER_HIT.touch : BORDER_HIT.mouse)
+      : table.borderAt(local, touch ? BORDER_HIT.touch : BORDER_HIT.mouse)
     return { border, handle, local }
   }
 
@@ -486,13 +491,17 @@ export class TableController {
       this.insertAt(handle)
       return
     }
-    if (border !== null && local && target === this.table) {
+    if (border && local && target === this.table) {
       this.editor?.finish('blur')
+      const { colX, rowY } = this.table.tableLayout
+      const edges = border.axis === 'col' ? colX : rowY
       this.resize = {
+        axis: border.axis,
         before: this.table.model,
-        col: border,
-        startWidth: this.table.model.columns[border]!.width,
-        startX: local.x,
+        index: border.index,
+        start: border.axis === 'col' ? local.x : local.y,
+        // The drawn size, not the stored minimum: a row taller than its minimum does not jump.
+        startSize: edges[border.index + 1]! - edges[border.index]!,
       }
       return
     }
@@ -543,10 +552,15 @@ export class TableController {
     if (!table) return
 
     if (this.resize) {
-      const { col, startWidth, startX } = this.resize
-      const x = table.toLocalPoint(this.scenePoint(opt)).x
-      table.setModel(setColumnWidth(table.model, col, startWidth + x - startX))
-      this.canvas.setCursor('col-resize')
+      const { axis, index, start, startSize } = this.resize
+      const local = table.toLocalPoint(this.scenePoint(opt))
+      const size = startSize + (axis === 'col' ? local.x : local.y) - start
+      table.setModel(
+        axis === 'col'
+          ? setColumnWidth(table.model, index, size)
+          : setRowMinHeight(table.model, index, size),
+      )
+      this.canvas.setCursor(axis === 'col' ? 'col-resize' : 'row-resize')
       this.canvas.requestRenderAll()
       return
     }
@@ -561,7 +575,10 @@ export class TableController {
       // Redraw only when the highlighted "+" changes, not on every pointer move.
       if (table.setInsertHover(handle)) this.canvas.requestRenderAll()
       if (handle) this.canvas.setCursor('pointer')
-      else if (border !== null) this.canvas.setCursor('col-resize')
+      else if (border)
+        this.canvas.setCursor(
+          border.axis === 'col' ? 'col-resize' : 'row-resize',
+        )
       return
     }
     const cell = this.cellAt(table, opt)
