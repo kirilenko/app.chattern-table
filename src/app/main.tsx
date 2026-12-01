@@ -4,8 +4,12 @@ import { RenderLogProvider } from 'react-render-log'
 import CssBaseline from '@mui/material/CssBaseline'
 import { ThemeProvider } from '@mui/material/styles'
 
+import { registerTable } from '@/modules/fabric-table'
+
 import { App } from './app'
 import { theme } from './theme'
+
+registerTable()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root element is missing')

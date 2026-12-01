@@ -1,5 +1,7 @@
 import { fabric } from 'fabric'
 
+import { centerInViewport } from '@/lib/viewport'
+
 export type BoardTool = 'pen' | 'select'
 
 export type BoardShape = 'ellipse' | 'rect' | 'text'
@@ -17,15 +19,6 @@ export const applyTool = (canvas: fabric.Canvas, tool: BoardTool): void => {
     canvas.discardActiveObject()
   }
   canvas.requestRenderAll()
-}
-
-/** Scene point at the center of the visible area — new objects appear where the user is looking. */
-const getViewportCenter = (canvas: fabric.Canvas): fabric.Point => {
-  const center = new fabric.Point(canvas.getWidth() / 2, canvas.getHeight() / 2)
-  const inverse = fabric.util.invertTransform(
-    canvas.viewportTransform ?? [1, 0, 0, 1, 0, 0],
-  )
-  return fabric.util.transformPoint(center, inverse)
 }
 
 const createShape = (shape: BoardShape): fabric.Object => {
@@ -60,11 +53,7 @@ export const addShape = (
   shape: BoardShape,
 ): fabric.Object => {
   const object = createShape(shape)
-  const center = getViewportCenter(canvas)
-  object.set({ originX: 'center', originY: 'center' })
-  object.setPositionByOrigin(center, 'center', 'center')
-  object.set({ originX: 'left', originY: 'top' })
-  object.setCoords()
+  centerInViewport(canvas, object)
   canvas.add(object)
   canvas.setActiveObject(object)
   if (object instanceof fabric.IText) {

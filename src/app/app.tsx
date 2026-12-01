@@ -10,6 +10,8 @@ import {
   type BoardTool,
   BoardToolbar,
 } from '@/modules/board'
+import { addTable } from '@/modules/fabric-table'
+import { TablePicker } from '@/modules/table-ui'
 
 export const App = () => {
   const [tool, setTool] = useState<BoardTool>('select')
@@ -21,6 +23,15 @@ export const App = () => {
       if (!canvas) return
       setTool('select')
       addShape(canvas, shape)
+    },
+    [canvas],
+  )
+
+  const handleAddTable = useCallback(
+    (rows: number, cols: number) => {
+      if (!canvas) return
+      setTool('select')
+      addTable(canvas, rows, cols)
     },
     [canvas],
   )
@@ -39,7 +50,9 @@ export const App = () => {
         onAddShape={handleAddShape}
         onToolChange={setTool}
         tool={tool}
-      />
+      >
+        <TablePicker onPick={handleAddTable} />
+      </BoardToolbar>
     </Box>
   )
 }

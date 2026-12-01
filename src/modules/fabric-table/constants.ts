@@ -1,0 +1,17 @@
+export const CELL_PADDING = 8
+export const OBJECT_GAP = 6
+/** One object in a cell is never taller than this, so a big picture does not blow up the row. */
+export const OBJECT_MAX_HEIGHT = 160
+
+export const FONT_FAMILY = 'Roboto, Helvetica, Arial, sans-serif'
+export const FONT_SIZE = 16
+export const LINE_HEIGHT = 1.25
+export const TEXT_COLOR = '#111827'
+
+export const TABLE_BACKGROUND = '#ffffff'
+export const GRID_COLOR = '#9ca3af'
+export const GRID_WIDTH = 1
+
+export const SELECTION_FILL = 'rgba(37, 99, 235, 0.12)'
+export const CURSOR_COLOR = '#2563eb'
+export const CURSOR_WIDTH = 2
