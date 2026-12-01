@@ -55,6 +55,13 @@ import {
 const HANDLE_HIT = { mouse: 10, touch: 18 }
 const BORDER_HIT = { mouse: 4, touch: 10 }
 
+/** Smallest width a cell object can be resized to, in table units. */
+const MIN_OBJECT_SIZE = 12
+
+/** Resize cursor for a corner handle (0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right). */
+const cornerCursor = (corner: number) =>
+  corner === 0 || corner === 3 ? 'nwse-resize' : 'nesw-resize'
+
 /** Pointer movement (screen px) that turns a press on a cell object into dragging it out. */
 const DRAG_THRESHOLD = 6
 
@@ -124,6 +131,16 @@ export class TableController {
     index: number
     start: number
     startSize: number
+  } | null = null
+  /** Selected cell object being resized by a corner: aspect kept, one undo step on release. */
+  private objectResize: {
+    before: TableData
+    corner: number
+    /** The corner opposite to the dragged one, in table coordinates. */
+    opposite: { x: number; y: number }
+    ref: CellObjectRef
+    startHeight: number
+    startWidth: number
   } | null = null
   /**
    * Object being dragged out of a cell (table mode). It becomes a board object only after the pointer
@@ -530,6 +547,35 @@ export class TableController {
       this.insertAt(handle)
       return
     }
+    const corner =
+      local && target === this.table
+        ? this.table.objectHandleAt(
+            local,
+            this.isTouch(opt) ? HANDLE_HIT.touch : HANDLE_HIT.mouse,
+          )
+        : null
+    if (corner !== null && this.table?.selectedObject) {
+      const ref = this.table.selectedObject
+      const rect = this.table.objectRect(ref)
+      if (rect) {
+        const corners = [
+          { x: rect.x, y: rect.y },
+          { x: rect.x + rect.width, y: rect.y },
+          { x: rect.x, y: rect.y + rect.height },
+          { x: rect.x + rect.width, y: rect.y + rect.height },
+        ]
+        this.objectResize = {
+          before: this.table.model,
+          corner,
+          opposite: corners[3 - corner]!,
+          ref,
+          startHeight: rect.height,
+          startWidth: rect.width,
+        }
+        return
+      }
+    }
+
     if (border && local && target === this.table) {
       this.editor?.finish('blur')
       const last = this.lastBorderDown
@@ -631,16 +677,35 @@ export class TableController {
       return
     }
 
+    if (this.objectResize) {
+      const { before, corner, opposite, ref, startHeight, startWidth } =
+        this.objectResize
+      const local = table.toLocalPoint(this.scenePoint(opt))
+      const factor = Math.max(
+        Math.abs(local.x - opposite.x) / startWidth,
+        Math.abs(local.y - opposite.y) / startHeight,
+      )
+      const width = Math.max(MIN_OBJECT_SIZE, startWidth * factor)
+      table.setModel(table.withObjectWidth(before, ref, width))
+      this.canvas.setCursor(cornerCursor(corner))
+      this.canvas.requestRenderAll()
+      return
+    }
+
     if (this.objectDrag) {
       this.dragObject(opt)
       return
     }
 
     if (!this.dragging) {
-      const { border, handle } = this.hitEdges(opt)
+      const { border, handle, local } = this.hitEdges(opt)
       // Redraw only when the highlighted "+" changes, not on every pointer move.
       if (table.setInsertHover(handle)) this.canvas.requestRenderAll()
-      if (handle) this.canvas.setCursor('pointer')
+      const corner = local
+        ? table.objectHandleAt(local, HANDLE_HIT.mouse)
+        : null
+      if (corner !== null) this.canvas.setCursor(cornerCursor(corner))
+      else if (handle) this.canvas.setCursor('pointer')
       else if (border)
         this.canvas.setCursor(
           border.axis === 'col' ? 'col-resize' : 'row-resize',
@@ -653,6 +718,12 @@ export class TableController {
 
   private onMouseUp = () => {
     this.dragging = false
+    const objectResize = this.objectResize
+    this.objectResize = null
+    if (objectResize && this.table) {
+      if (this.table.model !== objectResize.before) this.modified(this.table)
+      return
+    }
     this.dropObject()
     const resize = this.resize
     this.resize = null

@@ -48,6 +48,15 @@ export type Measure = {
   text: (text: string, width: number, cell: Cell) => number
 }
 
+/**
+ * Marks a cell object whose size the user set by dragging its corner. Such an object keeps that size
+ * (up to the cell width); the automatic height limit is only for objects put in as they are.
+ */
+export const USER_SIZED_KEY = 'cellSized'
+
+export const isUserSized = (object: CellObject): boolean =>
+  object[USER_SIZED_KEY] === true
+
 type Content = {
   height: number
   lines: { height: number; slots: ObjectSlot[]; width: number }[]
@@ -84,7 +93,7 @@ const measureContent = (
     const scale = Math.min(
       1,
       contentWidth / natural.width,
-      OBJECT_MAX_HEIGHT / natural.height,
+      isUserSized(object) ? Infinity : OBJECT_MAX_HEIGHT / natural.height,
     )
     const width = natural.width * scale
     const height = natural.height * scale
@@ -247,7 +256,9 @@ export const fitColumnWidth = (
       .map((object) => {
         const size = measure.object(object)
         if (size.width <= 0 || size.height <= 0) return 0
-        return size.width * Math.min(1, OBJECT_MAX_HEIGHT / size.height)
+        return isUserSized(object)
+          ? size.width
+          : size.width * Math.min(1, OBJECT_MAX_HEIGHT / size.height)
       })
       .filter((width) => width > 0)
     const objects =

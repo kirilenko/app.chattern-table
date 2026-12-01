@@ -6,6 +6,7 @@ import {
   createTable,
   getCell,
   mergeCells,
+  setColumnWidth,
   setText,
   type TableData,
 } from '@/modules/table-model'
@@ -584,7 +585,12 @@ describe('clipboard', () => {
 
 describe('objects in cells', () => {
   const rectIn = (cell: { col: number; row: number }) => {
-    const rect = new fabric.Rect({ fill: 'red', height: 20, width: 40 })
+    const rect = new fabric.Rect({
+      fill: 'red',
+      height: 20,
+      strokeWidth: 0,
+      width: 40,
+    })
     controller.addObjectToCell(table, cell, rect)
     return rect
   }
@@ -641,7 +647,10 @@ describe('objects in cells', () => {
     const slot = table.tableLayout.cells.find(
       (cell) => cell.address.row === 2 && cell.address.col === 0,
     )!.objects[0]!
-    const onObject = new fabric.Point(slot.x + 5, slot.y + 5)
+    const onObject = new fabric.Point(
+      slot.x + slot.width / 2,
+      slot.y + slot.height / 2,
+    )
 
     // First click selects the object, the next press drags it.
     down(table, onObject)
@@ -668,9 +677,15 @@ describe('objects in cells', () => {
     const slot = table.tableLayout.cells.find(
       (cell) => cell.address.row === 2 && cell.address.col === 0,
     )!.objects[0]!
-    down(table, new fabric.Point(slot.x + 5, slot.y + 5))
+    down(
+      table,
+      new fabric.Point(slot.x + slot.width / 2, slot.y + slot.height / 2),
+    )
     canvas.fire('mouse:up', {})
-    down(table, new fabric.Point(slot.x + 5, slot.y + 5))
+    down(
+      table,
+      new fabric.Point(slot.x + slot.width / 2, slot.y + slot.height / 2),
+    )
     moveTo(cellPoint(2, 2))
     expect(table.dropCell).toEqual({ col: 2, row: 2 })
     canvas.fire('mouse:up', {})
@@ -686,7 +701,7 @@ describe('objects in cells', () => {
     const slot = table.tableLayout.cells.find(
       (cell) => cell.address.row === 2 && cell.address.col === 0,
     )!.objects[0]!
-    return new fabric.Point(slot.x + 5, slot.y + 5)
+    return new fabric.Point(slot.x + slot.width / 2, slot.y + slot.height / 2)
   }
 
   it('dragging from an unselected object selects cells, it does not pull the object out', () => {
@@ -745,13 +760,85 @@ describe('objects in cells', () => {
     expect(controller.state.table).toBeNull()
   })
 
+  describe('resizing a selected object', () => {
+    const select = () => {
+      doubleTap(table, cellPoint(0, 0))
+      down(table, slotPoint())
+      canvas.fire('mouse:up', {})
+    }
+    /** Bottom-right corner handle of the selected object's frame. */
+    const corner = () => {
+      const rect = table.objectRect(table.selectedObject!)!
+      return { rect, x: rect.x + rect.width + 2, y: rect.y + rect.height + 2 }
+    }
+    const shown = () => table.objectRect(table.selectedObject!)!
+
+    it('dragging a corner scales the object, keeps its aspect, one undo step', () => {
+      rectIn({ col: 0, row: 2 })
+      select()
+      const modified = vi.fn<(opt: fabric.IEvent) => void>()
+      canvas.on('object:modified', modified)
+      const { rect, x, y } = corner()
+      down(table, new fabric.Point(x, y))
+      moveTo(new fabric.Point(rect.x + 60, y))
+      expect(shown().width).toBeCloseTo(60)
+      expect(shown().height).toBeCloseTo(30)
+      expect(modified).not.toHaveBeenCalled()
+      canvas.fire('mouse:up', {})
+      expect(modified).toHaveBeenCalledTimes(1)
+      const [object] = getCell(table.model, { col: 0, row: 2 }).objects
+      expect(object).toMatchObject({ cellSized: true })
+      expect(table.selectedObject).toEqual({
+        cell: { col: 0, row: 2 },
+        index: 0,
+      })
+    })
+
+    it('makes the object smaller', () => {
+      rectIn({ col: 0, row: 2 })
+      select()
+      const { rect, y } = corner()
+      down(table, new fabric.Point(rect.x + rect.width + 2, y))
+      moveTo(new fabric.Point(rect.x + 20, rect.y + 10))
+      canvas.fire('mouse:up', {})
+      expect(shown().width).toBeCloseTo(20)
+    })
+
+    it('never gets wider than the cell; a wider column lets it grow', () => {
+      rectIn({ col: 0, row: 2 })
+      select()
+      const { x, y } = corner()
+      down(table, new fabric.Point(x, y))
+      moveTo(new fabric.Point(x + 500, y))
+      canvas.fire('mouse:up', {})
+      expect(shown().width).toBeCloseTo(100 - 16)
+      table.setModel(setColumnWidth(table.model, 0, 400))
+      expect(shown().width).toBeGreaterThan(84)
+    })
+
+    it('a user-sized object is not cut by the automatic height limit', () => {
+      const tall = new fabric.Rect({ height: 400, strokeWidth: 0, width: 20 })
+      controller.addObjectToCell(table, { col: 0, row: 2 }, tall)
+      select()
+      expect(shown().height).toBeCloseTo(160)
+      const { rect, x, y } = corner()
+      down(table, new fabric.Point(x, y))
+      moveTo(new fabric.Point(rect.x + 30, y))
+      canvas.fire('mouse:up', {})
+      expect(shown().height).toBeCloseTo(600)
+    })
+  })
+
   it('a click on a cell object selects it and its cell', () => {
     rectIn({ col: 0, row: 2 })
     doubleTap(table, cellPoint(0, 0))
     const slot = table.tableLayout.cells.find(
       (cell) => cell.address.row === 2 && cell.address.col === 0,
     )!.objects[0]!
-    down(table, new fabric.Point(slot.x + 5, slot.y + 5))
+    down(
+      table,
+      new fabric.Point(slot.x + slot.width / 2, slot.y + slot.height / 2),
+    )
     canvas.fire('mouse:up', {})
     expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(1)
     expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })

@@ -8,6 +8,7 @@ import {
   type CellRange,
   createTable,
   masterOf,
+  replaceObject,
   setText,
   type TableData,
 } from '@/modules/table-model'
@@ -40,6 +41,7 @@ import {
   type Rect,
   rowAt,
   type TableLayout,
+  USER_SIZED_KEY,
 } from './layout'
 
 /** Table-mode state drawn over the table; runtime only, never serialized. */
@@ -294,6 +296,66 @@ export class Table extends fabric.Object {
   setSelectedObject(ref: CellObjectRef | null) {
     this.selectedObject = ref
     this.dirty = true
+  }
+
+  /** The selection frame around a cell object: its drawn rectangle with a small gap. */
+  private objectFrame(ref: CellObjectRef): Rect | null {
+    const rect = this.objectRect(ref)
+    if (!rect) return null
+    const pad = 2 * this.screenUnits().x
+    return {
+      height: rect.height + 2 * pad,
+      width: rect.width + 2 * pad,
+      x: rect.x - pad,
+      y: rect.y - pad,
+    }
+  }
+
+  /** Corners in handle order: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right. */
+  private static frameCorners(frame: Rect): [number, number][] {
+    return [
+      [frame.x, frame.y],
+      [frame.x + frame.width, frame.y],
+      [frame.x, frame.y + frame.height],
+      [frame.x + frame.width, frame.y + frame.height],
+    ]
+  }
+
+  /** Corner handle of the selected object within `radius` screen pixels of a table-local point. */
+  objectHandleAt(local: fabric.Point, radius: number): number | null {
+    const frame = this.selectedObject && this.objectFrame(this.selectedObject)
+    if (!frame) return null
+    const unit = this.screenUnits()
+    const index = Table.frameCorners(frame).findIndex(
+      ([x, y]) =>
+        Math.hypot((local.x - x) / unit.x, (local.y - y) / unit.y) <= radius,
+    )
+    return index >= 0 ? index : null
+  }
+
+  /**
+   * `model` with the cell object shown `displayWidth` wide (aspect kept): its own scale changes and it
+   * is marked as sized by the user. The live fabric object is reused, nothing is enlivened again.
+   */
+  withObjectWidth(
+    model: TableData,
+    { cell, index }: CellObjectRef,
+    displayWidth: number,
+  ): TableData {
+    const serialized = model.cells[cell.row]?.[cell.col]?.objects[index]
+    if (!serialized) return model
+    const natural = serializedSize(serialized)
+    if (natural.width <= 0) return model
+    const factor = displayWidth / natural.width
+    const resized: CellObject = {
+      ...serialized,
+      scaleX: Number(serialized.scaleX ?? 1) * factor,
+      scaleY: Number(serialized.scaleY ?? 1) * factor,
+      [USER_SIZED_KEY]: true,
+    }
+    const live = this.liveObjects.get(serialized)
+    if (live) this.adoptLiveObject(resized, live)
+    return replaceObject(model, cell, index, resized)
   }
 
   /** Where a cell object is drawn, in table coordinates. */
@@ -629,25 +691,15 @@ export class Table extends fabric.Object {
 
   /** A frame with corner squares around the selected cell object, like a selected board object. */
   private renderSelectedObject(ctx: CanvasRenderingContext2D) {
-    const rect = this.selectedObject && this.objectRect(this.selectedObject)
-    if (!rect) return
+    const frame = this.selectedObject && this.objectFrame(this.selectedObject)
+    if (!frame) return
     const unit = this.screenUnits()
-    const pad = 2 * unit.x
-    const x = rect.x - pad
-    const y = rect.y - pad
-    const width = rect.width + 2 * pad
-    const height = rect.height + 2 * pad
     ctx.strokeStyle = CURSOR_COLOR
     ctx.lineWidth = 1.5 * unit.x
-    ctx.strokeRect(x, y, width, height)
+    ctx.strokeRect(frame.x, frame.y, frame.width, frame.height)
     const size = 7 * unit.x
     ctx.fillStyle = '#ffffff'
-    for (const [cx, cy] of [
-      [x, y],
-      [x + width, y],
-      [x, y + height],
-      [x + width, y + height],
-    ] as const) {
+    for (const [cx, cy] of Table.frameCorners(frame)) {
       ctx.fillRect(cx - size / 2, cy - size / 2, size, size)
       ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
     }
