@@ -40,3 +40,12 @@ export const imageFromFile = async (file: Blob): Promise<fabric.Image> => {
 
 export const isImageFile = (file: File | null | undefined): file is File =>
   !!file && file.type.startsWith('image/')
+
+/** Longest side of an image placed on the board, in scene units: a big photo should not cover the screen. */
+export const BOARD_IMAGE_SIZE = 400
+
+/** Scales an object down (never up) so that its longest side is at most `size`. */
+export const fitObject = (object: fabric.Object, size: number): void => {
+  const longest = Math.max(object.getScaledWidth(), object.getScaledHeight())
+  if (longest > size) object.scale((object.scaleX ?? 1) * (size / longest))
+}

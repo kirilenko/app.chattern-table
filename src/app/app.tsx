@@ -4,6 +4,7 @@ import Box from '@mui/material/Box'
 import type { fabric } from 'fabric'
 
 import {
+  addImage,
   addShape,
   Board,
   type BoardApi,
@@ -45,6 +46,12 @@ export const App = () => {
     addShape(canvasRef.current, shape)
   }, [])
 
+  const handleAddImage = useCallback((file: File) => {
+    if (!canvasRef.current) return
+    setTool('select')
+    void addImage(canvasRef.current, file)
+  }, [])
+
   const handleAddTable = useCallback((rows: number, cols: number) => {
     if (!canvasRef.current) return
     setTool('select')
@@ -68,6 +75,7 @@ export const App = () => {
     >
       <Board onReady={handleReady} storageKey={STORAGE_KEY} tool={tool} />
       <BoardToolbar
+        onAddImage={handleAddImage}
         onAddShape={handleAddShape}
         onToolChange={setTool}
         tool={tool}

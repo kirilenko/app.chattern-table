@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from 'react'
 import { useRenderLog } from 'react-render-log'
+import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined'
 import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined'
 import CreateIcon from '@mui/icons-material/Create'
 import CropSquareIcon from '@mui/icons-material/CropSquare'
@@ -14,6 +15,8 @@ import type { BoardShape, BoardTool } from './tools'
 export type BoardToolbarProps = {
   /** Extra controls from other modules (e.g. "insert table"), rendered after the board's own tools. */
   children?: ReactNode
+  /** An image file picked by the user, to put on the board. */
+  onAddImage: (file: File) => void
   onAddShape: (shape: BoardShape) => void
   onToolChange: (tool: BoardTool) => void
   tool: BoardTool
@@ -29,12 +32,13 @@ type ToolbarButton = {
 
 export const BoardToolbar = memo(function BoardToolbar({
   children,
+  onAddImage,
   onAddShape,
   onToolChange,
   tool,
 }: BoardToolbarProps) {
   useRenderLog('BoardToolbar', {
-    details: { children, onAddShape, onToolChange, tool },
+    details: { children, onAddImage, onAddShape, onToolChange, tool },
   })
   const buttons: ToolbarButton[] = [
     {
@@ -87,6 +91,23 @@ export const BoardToolbar = memo(function BoardToolbar({
           </IconButton>
         </Tooltip>
       ))}
+      <Tooltip title="Картинка">
+        {/* A label opens the native file picker (works on tablets too). */}
+        <IconButton aria-label="Картинка" component="label">
+          <AddPhotoAlternateOutlinedIcon />
+          <input
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) onAddImage(file)
+              // Allows picking the same file again.
+              event.target.value = ''
+            }}
+            type="file"
+          />
+        </IconButton>
+      </Tooltip>
       {children}
     </Paper>
   )

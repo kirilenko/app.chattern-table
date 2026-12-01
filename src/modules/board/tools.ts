@@ -1,5 +1,6 @@
 import { fabric } from 'fabric'
 
+import { BOARD_IMAGE_SIZE, fitObject, imageFromFile } from '@/lib/image-file'
 import { centerInViewport } from '@/lib/viewport'
 
 export type BoardTool = 'pen' | 'select'
@@ -62,4 +63,18 @@ export const addShape = (
   }
   canvas.requestRenderAll()
   return object
+}
+
+/** Puts an image file in the middle of the visible area, scaled down to a comfortable size, and selects it. */
+export const addImage = async (
+  canvas: fabric.Canvas,
+  file: Blob,
+): Promise<fabric.Image> => {
+  const image = await imageFromFile(file)
+  fitObject(image, BOARD_IMAGE_SIZE)
+  centerInViewport(canvas, image)
+  canvas.add(image)
+  canvas.setActiveObject(image)
+  canvas.requestRenderAll()
+  return image
 }

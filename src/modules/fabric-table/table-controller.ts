@@ -1,5 +1,11 @@
 import { fabric } from 'fabric'
 
+import {
+  BOARD_IMAGE_SIZE,
+  fitObject,
+  imageFromFile,
+  isImageFile,
+} from '@/lib/image-file'
 import { readClipboardTable, serializeRange } from '@/modules/table-clipboard'
 import {
   addObject,
@@ -35,15 +41,11 @@ import {
 import { addTable } from './add-table'
 import { BoardToCellDrop, findTableAt } from './cell-drop'
 import { CellEditor, type EditorExit } from './cell-editor'
-import { imageFromFile, isImageFile } from './image-file'
 import { type InsertHandle, Table, type TableSelection } from './table'
 
 /** Hit areas in screen pixels: a finger needs more room than a mouse. */
 const HANDLE_HIT = { mouse: 10, touch: 18 }
 const BORDER_HIT = { mouse: 4, touch: 10 }
-
-/** Longest side of an image dropped on the board (outside tables), in scene units. */
-const BOARD_IMAGE_SIZE = 400
 
 /** Pointer movement (screen px) that turns a press on a cell object into dragging it out. */
 const DRAG_THRESHOLD = 6
@@ -790,9 +792,7 @@ export class TableController {
         return
       }
       // On the board: a big photo should not cover the whole screen.
-      image.scale(
-        Math.min(1, BOARD_IMAGE_SIZE / Math.max(image.width!, image.height!)),
-      )
+      fitObject(image, BOARD_IMAGE_SIZE)
       image.setPositionByOrigin(point, 'center', 'center')
       this.canvas.add(image)
       this.canvas.setActiveObject(image)
