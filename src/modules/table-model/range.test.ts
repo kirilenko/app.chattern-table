@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { createTable } from './create'
-import { cellRange, expandRange, isCovered, masterOf, visibleCellsIn } from './range'
+import {
+  cellRange,
+  expandRange,
+  isCovered,
+  masterOf,
+  visibleCellsIn,
+} from './range'
 import { at, r } from './test-utils'
 
 describe('cellRange', () => {
@@ -21,7 +27,11 @@ describe('merges lookup', () => {
   })
 
   it('lists only visible cells', () => {
-    expect(visibleCellsIn(data, r(1, 1, 2, 3))).toEqual([at(1, 1), at(1, 3), at(2, 3)])
+    expect(visibleCellsIn(data, r(1, 1, 2, 3))).toEqual([
+      at(1, 1),
+      at(1, 3),
+      at(2, 3),
+    ])
   })
 })
 
@@ -33,7 +43,10 @@ describe('expandRange', () => {
 
   it('repeats until stable (chained merges)', () => {
     // The first merge is reached only after the selection has grown into the second one.
-    const data = { ...createTable(5, 5), merges: [r(1, 0, 2, 0), r(0, 1, 1, 1)] }
+    const data = {
+      ...createTable(5, 5),
+      merges: [r(1, 0, 2, 0), r(0, 1, 1, 1)],
+    }
     expect(expandRange(data, r(0, 0, 0, 1))).toEqual(r(0, 0, 2, 1))
   })
 

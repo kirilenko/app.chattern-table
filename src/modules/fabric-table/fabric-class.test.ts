@@ -23,7 +23,13 @@ class Probe extends fabric.Object {
     super.initialize(options)
     this.cells = [...(options?.cells ?? this.cells)]
     this.children = this.cells.map(
-      (text, i) => new fabric.Textbox(text, { fontSize: 12, left: -this.width! / 2 + i * 50, top: -this.height! / 2, width: 50 })
+      (text, i) =>
+        new fabric.Textbox(text, {
+          fontSize: 12,
+          left: -this.width! / 2 + i * 50,
+          top: -this.height! / 2,
+          width: 50,
+        }),
     )
     return this
   }
@@ -35,7 +41,12 @@ class Probe extends fabric.Object {
   }
 
   override _render(ctx: CanvasRenderingContext2D) {
-    ctx.strokeRect(-this.width! / 2, -this.height! / 2, this.width!, this.height!)
+    ctx.strokeRect(
+      -this.width! / 2,
+      -this.height! / 2,
+      this.width!,
+      this.height!,
+    )
     this.children.forEach((child) => child.render(ctx))
   }
 }
@@ -71,7 +82,11 @@ describe('class extends fabric.Object (fabric 5)', () => {
   })
 
   it('serializes custom data', () => {
-    const object = new Probe({ cells: ['x'], height: 30, width: 100 }).toObject()
+    const object = new Probe({
+      cells: ['x'],
+      height: 30,
+      width: 100,
+    }).toObject()
     expect(object.type).toBe('probe')
     expect(object.cells).toEqual(['x'])
   })
@@ -88,7 +103,9 @@ describe('class extends fabric.Object (fabric 5)', () => {
 
   it('round-trips through canvas.toJSON / loadFromJSON', () => {
     const canvas = new fabric.StaticCanvas(null, { height: 200, width: 200 })
-    canvas.add(new Probe({ cells: ['1', '2'], height: 30, left: 20, width: 100 }))
+    canvas.add(
+      new Probe({ cells: ['1', '2'], height: 30, left: 20, width: 100 }),
+    )
     const json = JSON.parse(JSON.stringify(canvas.toJSON())) as object
     const target = new fabric.StaticCanvas(null, { height: 200, width: 200 })
     let done = false
@@ -101,7 +118,14 @@ describe('class extends fabric.Object (fabric 5)', () => {
 
   it('renders internal children that are not on the canvas', () => {
     const canvas = new fabric.StaticCanvas(null, { height: 200, width: 200 })
-    const p = new Probe({ cells: ['hello'], height: 30, left: 20, objectCaching: false, top: 20, width: 100 })
+    const p = new Probe({
+      cells: ['hello'],
+      height: 30,
+      left: 20,
+      objectCaching: false,
+      top: 20,
+      width: 100,
+    })
     canvas.add(p)
     const spy = vi.spyOn(p.children[0]!, 'render')
     canvas.renderAll()

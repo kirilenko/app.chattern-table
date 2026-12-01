@@ -28,10 +28,23 @@ const SHAPES: { icon: ReactNode; label: string; shape: BoardShape }[] = [
   { icon: <TitleIcon />, label: 'Текст', shape: 'text' },
 ]
 
-export const BoardToolbar = ({ children, onAddShape, onToolChange, tool }: BoardToolbarProps) => (
+export const BoardToolbar = ({
+  children,
+  onAddShape,
+  onToolChange,
+  tool,
+}: BoardToolbarProps) => (
   <Paper
     elevation={3}
-    sx={{ alignItems: 'center', display: 'flex', gap: 0.5, left: 16, p: 0.5, position: 'absolute', top: 16 }}
+    sx={{
+      alignItems: 'center',
+      display: 'flex',
+      gap: 0.5,
+      left: 16,
+      p: 0.5,
+      position: 'absolute',
+      top: 16,
+    }}
   >
     <ToggleButtonGroup
       exclusive
@@ -60,11 +73,7 @@ export const BoardToolbar = ({ children, onAddShape, onToolChange, tool }: Board
         </IconButton>
       </Tooltip>
     ))}
-    {children && (
-      <>
-        <Divider flexItem orientation="vertical" />
-        {children}
-      </>
-    )}
+    {children && <Divider flexItem orientation="vertical" />}
+    {children}
   </Paper>
 )

@@ -3,18 +3,28 @@ import type { Axis, CellRange, TableData } from '../types'
 import { lineCount, position, updateCell, withPosition } from './update'
 
 /** A table keeps at least one row and one column; the UI disables "delete" for the last one. */
-export const canDeleteLines = (data: TableData, axis: Axis, count: number): boolean =>
-  count >= 1 && count < lineCount(data, axis)
+export const canDeleteLines = (
+  data: TableData,
+  axis: Axis,
+  count: number,
+): boolean => count >= 1 && count < lineCount(data, axis)
 
 /**
  * Deletes `count` rows or columns starting at `from`.
  * A merge crossing the deleted lines shrinks; if its top-left line is deleted, the content moves
  * to the first surviving line so nothing visible is lost.
  */
-export const deleteLines = (data: TableData, axis: Axis, from: number, count = 1): TableData => {
+export const deleteLines = (
+  data: TableData,
+  axis: Axis,
+  from: number,
+  count = 1,
+): TableData => {
   const length = lineCount(data, axis)
   if (from < 0 || from + count > length) {
-    throw new RangeError(`Cannot delete ${axis}s ${from}..${from + count - 1}, table has ${length}`)
+    throw new RangeError(
+      `Cannot delete ${axis}s ${from}..${from + count - 1}, table has ${length}`,
+    )
   }
   if (!canDeleteLines(data, axis, count)) return data
 
@@ -27,7 +37,11 @@ export const deleteLines = (data: TableData, axis: Axis, from: number, count = 1
     const end = position(merge.end, axis)
     if (start >= from && start <= to && end > to) {
       const master = getCell(data, merge.start)
-      next = updateCell(next, withPosition(merge.start, axis, to + 1), () => master)
+      next = updateCell(
+        next,
+        withPosition(merge.start, axis, to + 1),
+        () => master,
+      )
     }
   }
 
@@ -64,14 +78,22 @@ export const deleteLines = (data: TableData, axis: Axis, from: number, count = 1
   }
   return {
     ...next,
-    cells: next.cells.map((cells) => cells.filter((_, col) => col < from || col > to)),
+    cells: next.cells.map((cells) =>
+      cells.filter((_, col) => col < from || col > to),
+    ),
     columns: next.columns.filter((_, col) => col < from || col > to),
     merges,
   }
 }
 
-export const deleteRows = (data: TableData, from: number, count = 1): TableData =>
-  deleteLines(data, 'row', from, count)
+export const deleteRows = (
+  data: TableData,
+  from: number,
+  count = 1,
+): TableData => deleteLines(data, 'row', from, count)
 
-export const deleteColumns = (data: TableData, from: number, count = 1): TableData =>
-  deleteLines(data, 'col', from, count)
+export const deleteColumns = (
+  data: TableData,
+  from: number,
+  count = 1,
+): TableData => deleteLines(data, 'col', from, count)

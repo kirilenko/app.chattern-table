@@ -21,10 +21,27 @@ export {
   setStyle,
   setText,
 } from './ops/content'
-export { canDeleteLines, deleteColumns, deleteLines, deleteRows } from './ops/delete'
+export {
+  canDeleteLines,
+  deleteColumns,
+  deleteLines,
+  deleteRows,
+} from './ops/delete'
 export { insertColumns, insertLines, insertRows } from './ops/insert'
-export { canMerge, canUnmerge, mergeCells, unmergeCell, unmergeRange } from './ops/merge'
-export { type CellGrid, type GridCell, gridSize, pasteGrid, tableFromGrid } from './ops/paste'
+export {
+  canMerge,
+  canUnmerge,
+  mergeCells,
+  unmergeCell,
+  unmergeRange,
+} from './ops/merge'
+export {
+  type CellGrid,
+  type GridCell,
+  gridSize,
+  pasteGrid,
+  tableFromGrid,
+} from './ops/paste'
 export {
   addressEquals,
   cellArea,

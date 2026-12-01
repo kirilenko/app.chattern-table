@@ -2,7 +2,13 @@ import { useCallback, useState } from 'react'
 import Box from '@mui/material/Box'
 import type { fabric } from 'fabric'
 
-import { addShape, Board, type BoardShape, type BoardTool, BoardToolbar } from '@/modules/board'
+import {
+  addShape,
+  Board,
+  type BoardShape,
+  type BoardTool,
+  BoardToolbar,
+} from '@/modules/board'
 
 export const App = () => {
   const [tool, setTool] = useState<BoardTool>('select')
@@ -14,13 +20,24 @@ export const App = () => {
       setTool('select')
       addShape(canvas, shape)
     },
-    [canvas]
+    [canvas],
   )
 
   return (
-    <Box sx={{ height: '100dvh', overflow: 'hidden', position: 'relative', width: '100vw' }}>
+    <Box
+      sx={{
+        height: '100dvh',
+        overflow: 'hidden',
+        position: 'relative',
+        width: '100vw',
+      }}
+    >
       <Board onReady={setCanvas} tool={tool} />
-      <BoardToolbar onAddShape={handleAddShape} onToolChange={setTool} tool={tool} />
+      <BoardToolbar
+        onAddShape={handleAddShape}
+        onToolChange={setTool}
+        tool={tool}
+      />
     </Box>
   )
 }

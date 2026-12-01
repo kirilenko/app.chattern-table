@@ -8,7 +8,11 @@ RuleTester.describe = describe
 RuleTester.it = it
 
 const tester = new RuleTester({
-  languageOptions: { ecmaVersion: 'latest', parser: tsEslint.parser, sourceType: 'module' },
+  languageOptions: {
+    ecmaVersion: 'latest',
+    parser: tsEslint.parser,
+    sourceType: 'module',
+  },
 })
 
 const SRC = '/repo/src'

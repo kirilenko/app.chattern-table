@@ -37,7 +37,10 @@ export const Board = ({ onReady, tool }: BoardProps) => {
     canvasRef.current = canvas
 
     const resize = () => {
-      canvas.setDimensions({ height: container.clientHeight, width: container.clientWidth })
+      canvas.setDimensions({
+        height: container.clientHeight,
+        width: container.clientWidth,
+      })
     }
     resize()
     const observer = new ResizeObserver(resize)
@@ -60,5 +63,15 @@ export const Board = ({ onReady, tool }: BoardProps) => {
     if (canvasRef.current) applyTool(canvasRef.current, tool)
   }, [tool])
 
-  return <Box ref={containerRef} sx={{ inset: 0, overflow: 'hidden', position: 'absolute', touchAction: 'none' }} />
+  return (
+    <Box
+      ref={containerRef}
+      sx={{
+        inset: 0,
+        overflow: 'hidden',
+        position: 'absolute',
+        touchAction: 'none',
+      }}
+    />
+  )
 }

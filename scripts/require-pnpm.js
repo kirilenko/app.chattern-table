@@ -3,6 +3,8 @@
 const userAgent = process.env.npm_config_user_agent ?? ''
 
 if (!userAgent.startsWith('pnpm/')) {
-  console.error('\nThis project uses pnpm. Install dependencies with `pnpm i` or `npm run deps`.\n')
+  console.error(
+    '\nThis project uses pnpm. Install dependencies with `pnpm i` or `npm run deps`.\n',
+  )
   process.exit(1)
 }

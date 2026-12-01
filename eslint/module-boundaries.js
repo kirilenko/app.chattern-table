@@ -29,7 +29,12 @@ const parseModulePath = (srcRoot, absolute) => {
 
 const resolveSource = (srcRoot, filename, source) => {
   if (source.startsWith('@/')) return path.join(srcRoot, source.slice(2))
-  if (source === '.' || source === '..' || source.startsWith('./') || source.startsWith('../')) {
+  if (
+    source === '.' ||
+    source === '..' ||
+    source.startsWith('./') ||
+    source.startsWith('../')
+  ) {
     return path.resolve(path.dirname(filename), source)
   }
   return null
@@ -54,12 +59,21 @@ const moduleBoundaries = {
 
       if (own && target.name === own.name) {
         if (source.startsWith('@/')) {
-          context.report({ data: { name: own.name }, messageId: 'selfAlias', node: node.source })
+          context.report({
+            data: { name: own.name },
+            messageId: 'selfAlias',
+            node: node.source,
+          })
         }
         return
       }
 
-      if (target.rest === '' || target.rest === '/' || INDEX_RE.test(target.rest)) return
+      if (
+        target.rest === '' ||
+        target.rest === '/' ||
+        INDEX_RE.test(target.rest)
+      )
+        return
 
       context.report({
         data: { name: target.name, source },

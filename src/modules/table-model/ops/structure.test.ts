@@ -11,7 +11,12 @@ import { insertColumns, insertRows } from './insert'
 describe('insertRows / insertColumns', () => {
   it('inserts empty rows between existing ones', () => {
     const data = insertRows(labeledTable(2, 2), 1, 2)
-    expect(texts(data)).toEqual([['0:0', '0:1'], ['', ''], ['', ''], ['1:0', '1:1']])
+    expect(texts(data)).toEqual([
+      ['0:0', '0:1'],
+      ['', ''],
+      ['', ''],
+      ['1:0', '1:1'],
+    ])
     expect(data.rows).toHaveLength(4)
   })
 
@@ -22,10 +27,17 @@ describe('insertRows / insertColumns', () => {
   })
 
   it('new lines inherit style and size from the neighbour', () => {
-    let data = setStyle(createTable(2, 2), r(0, 1, 1, 1), { align: 'center', fill: '#eee' })
+    let data = setStyle(createTable(2, 2), r(0, 1, 1, 1), {
+      align: 'center',
+      fill: '#eee',
+    })
     data = setColumnWidth(data, 1, 200)
     data = insertColumns(data, 2)
-    expect(getCell(data, at(0, 2))).toMatchObject({ align: 'center', fill: '#eee', text: '' })
+    expect(getCell(data, at(0, 2))).toMatchObject({
+      align: 'center',
+      fill: '#eee',
+      text: '',
+    })
     expect(data.columns[2]?.width).toBe(200)
     data = insertRows(data, 2)
     expect(getCell(data, at(2, 1)).align).toBe('center')
@@ -72,7 +84,9 @@ describe('deleteRows / deleteColumns', () => {
     const data = deleteRows(labeledTable(3, 2), 0, 2)
     expect(texts(data)).toEqual([['2:0', '2:1']])
     expect(data.rows).toHaveLength(1)
-    expect(texts(deleteColumns(labeledTable(1, 3), 1))).toEqual([['0:0', '0:2']])
+    expect(texts(deleteColumns(labeledTable(1, 3), 1))).toEqual([
+      ['0:0', '0:2'],
+    ])
   })
 
   it('never deletes the last row or column', () => {

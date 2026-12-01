@@ -1,4 +1,13 @@
-import { addressEquals, expandRange, findMerge, getCell, isSingleCell, rangeContainsRange, rangesIntersect, visibleCellsIn } from '../range'
+import {
+  addressEquals,
+  expandRange,
+  findMerge,
+  getCell,
+  isSingleCell,
+  rangeContainsRange,
+  rangesIntersect,
+  visibleCellsIn,
+} from '../range'
 import type { CellAddress, CellRange, TableData } from '../types'
 import { updateCellsInRange } from './update'
 
@@ -11,27 +20,39 @@ export const mergeCells = (data: TableData, range: CellRange): TableData => {
   const area = expandRange(data, range)
   if (isSingleCell(area)) return data
 
-  const visible = visibleCellsIn(data, area).map((address) => getCell(data, address))
-  const texts = visible.map((cell) => cell.text).filter((text) => text.trim() !== '')
+  const visible = visibleCellsIn(data, area).map((address) =>
+    getCell(data, address),
+  )
+  const texts = visible
+    .map((cell) => cell.text)
+    .filter((text) => text.trim() !== '')
   const objects = visible.flatMap((cell) => cell.objects)
   const text = texts.join('\n')
 
   const cleared = updateCellsInRange(data, area, (cell, address) =>
-    addressEquals(address, area.start) ? { ...cell, objects, text } : { ...cell, objects: [], text: '' }
+    addressEquals(address, area.start)
+      ? { ...cell, objects, text }
+      : { ...cell, objects: [], text: '' },
   )
   return {
     ...cleared,
-    merges: [...data.merges.filter((merge) => !rangeContainsRange(area, merge)), area],
+    merges: [
+      ...data.merges.filter((merge) => !rangeContainsRange(area, merge)),
+      area,
+    ],
   }
 }
 
 /** Removes the merge at `address`; the freed cells take the style of the former merged cell. */
-export const unmergeCell = (data: TableData, address: CellAddress): TableData => {
+export const unmergeCell = (
+  data: TableData,
+  address: CellAddress,
+): TableData => {
   const merge = findMerge(data, address)
   if (!merge) return data
   const { align, fill, valign } = getCell(data, merge.start)
   const restyled = updateCellsInRange(data, merge, (cell, at) =>
-    addressEquals(at, merge.start) ? cell : { ...cell, align, fill, valign }
+    addressEquals(at, merge.start) ? cell : { ...cell, align, fill, valign },
   )
   return { ...restyled, merges: data.merges.filter((m) => m !== merge) }
 }

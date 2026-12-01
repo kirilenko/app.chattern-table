@@ -14,7 +14,10 @@ export const attachViewportControls = (canvas: fabric.Canvas): (() => void) => {
     event.stopPropagation()
 
     if (event.ctrlKey || event.metaKey) {
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, canvas.getZoom() * 0.999 ** event.deltaY))
+      const zoom = Math.min(
+        MAX_ZOOM,
+        Math.max(MIN_ZOOM, canvas.getZoom() * 0.999 ** event.deltaY),
+      )
       canvas.zoomToPoint(new fabric.Point(event.offsetX, event.offsetY), zoom)
     } else {
       canvas.relativePan(new fabric.Point(-event.deltaX, -event.deltaY))

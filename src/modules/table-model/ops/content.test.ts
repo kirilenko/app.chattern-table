@@ -4,22 +4,43 @@ import { createTable, MIN_COLUMN_WIDTH } from '../create'
 import { getCell } from '../range'
 import { at, labeledTable, r, texts } from '../test-utils'
 import type { TableData } from '../types'
-import { addObject, clearContent, removeObject, replaceObject, setColumnWidth, setStyle, setText } from './content'
+import {
+  addObject,
+  clearContent,
+  removeObject,
+  replaceObject,
+  setColumnWidth,
+  setStyle,
+  setText,
+} from './content'
 
 describe('content', () => {
   it('text and objects live together', () => {
     let data = setText(createTable(1, 1), at(0, 0), 'x')
     data = addObject(data, at(0, 0), { type: 'image' })
     data = addObject(data, at(0, 0), { type: 'rect' })
-    expect(getCell(data, at(0, 0))).toMatchObject({ objects: [{ type: 'image' }, { type: 'rect' }], text: 'x' })
+    expect(getCell(data, at(0, 0))).toMatchObject({
+      objects: [{ type: 'image' }, { type: 'rect' }],
+      text: 'x',
+    })
     data = replaceObject(data, at(0, 0), 0, { type: 'circle' })
     data = removeObject(data, at(0, 0), 1)
-    expect(getCell(data, at(0, 0))).toMatchObject({ objects: [{ type: 'circle' }], text: 'x' })
+    expect(getCell(data, at(0, 0))).toMatchObject({
+      objects: [{ type: 'circle' }],
+      text: 'x',
+    })
   })
 
   it('clearing removes text and objects', () => {
-    const data = addObject(setText(createTable(1, 1), at(0, 0), 'x'), at(0, 0), { type: 'rect' })
-    expect(getCell(clearContent(data, r(0, 0)), at(0, 0))).toMatchObject({ objects: [], text: '' })
+    const data = addObject(
+      setText(createTable(1, 1), at(0, 0), 'x'),
+      at(0, 0),
+      { type: 'rect' },
+    )
+    expect(getCell(clearContent(data, r(0, 0)), at(0, 0))).toMatchObject({
+      objects: [],
+      text: '',
+    })
   })
 
   it('writes into the visible cell of a merge', () => {
@@ -28,7 +49,10 @@ describe('content', () => {
   })
 
   it('clears a range', () => {
-    expect(texts(clearContent(labeledTable(2, 2), r(0, 0, 0, 1)))).toEqual([['', ''], ['1:0', '1:1']])
+    expect(texts(clearContent(labeledTable(2, 2), r(0, 0, 0, 1)))).toEqual([
+      ['', ''],
+      ['1:0', '1:1'],
+    ])
   })
 
   it('reuses untouched rows', () => {
@@ -43,7 +67,11 @@ describe('setStyle', () => {
   it('aligns a column, a range, a single cell — same mechanism', () => {
     let data = setStyle(createTable(3, 3), r(0, 1, 2, 1), { align: 'center' })
     data = setStyle(data, r(2, 2), { valign: 'bottom' })
-    expect(data.cells.map((row) => row[1]?.align)).toEqual(['center', 'center', 'center'])
+    expect(data.cells.map((row) => row[1]?.align)).toEqual([
+      'center',
+      'center',
+      'center',
+    ])
     expect(getCell(data, at(2, 2)).valign).toBe('bottom')
     expect(getCell(data, at(0, 0)).align).toBe('left')
   })
@@ -57,6 +85,8 @@ describe('setStyle', () => {
 
 describe('setColumnWidth', () => {
   it('keeps a minimum width', () => {
-    expect(setColumnWidth(createTable(1, 1), 0, 1).columns[0]?.width).toBe(MIN_COLUMN_WIDTH)
+    expect(setColumnWidth(createTable(1, 1), 0, 1).columns[0]?.width).toBe(
+      MIN_COLUMN_WIDTH,
+    )
   })
 })
