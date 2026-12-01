@@ -11,8 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "lint": "tsc --noEmit && eslint .",
-    "lint:fix": "tsc --noEmit && eslint . --fix",
+    "lint": "tsc --noEmit && eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepare": "husky"
