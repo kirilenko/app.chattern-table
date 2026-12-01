@@ -999,20 +999,6 @@ export class TableController {
         return
       }
     }
-    // Excel shortcuts: Ctrl/Cmd+Space — columns, Shift+Space — rows, Ctrl/Cmd+A — the whole table.
-    const mod = event.ctrlKey || event.metaKey
-    const range = table.selection?.range
-    if (event.key === ' ' && range && (mod || event.shiftKey)) {
-      event.preventDefault()
-      if (mod) this.selectLines('col', range.start.col, range.end.col)
-      else this.selectLines('row', range.start.row, range.end.row)
-      return
-    }
-    if (mod && event.key.toLowerCase() === 'a') {
-      event.preventDefault()
-      this.selectLines('row', 0, table.model.rows.length - 1)
-      return
-    }
     if (isPrintable(event)) {
       event.preventDefault()
       this.startEditing(event.key)

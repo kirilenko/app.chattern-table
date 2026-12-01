@@ -982,24 +982,6 @@ describe('selecting whole rows and columns', () => {
     expect(table.lineHover).toEqual({ axis: 'col', index: 2 })
   })
 
-  it('Ctrl+Space selects the columns, Shift+Space the rows, Ctrl+A everything', () => {
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { ctrlKey: true, key: ' ' }),
-    )
-    expect(table.selection?.range).toEqual(all(0, 0, 2, 0))
-    key('ArrowDown')
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: ' ', shiftKey: true }),
-    )
-    // Row 1 is crossed by the merge (0,1)-(1,2), so row 0 joins the selection.
-    expect(table.selection?.range).toEqual(all(0, 0, 1, 2))
-    expect(controller.state.editing).toBe(false)
-    document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'a', metaKey: true }),
-    )
-    expect(table.selection?.range).toEqual(all(0, 0, 2, 2))
-  })
-
   it('a style applies to the whole selected column', () => {
     down(undefined, columnStrip(0))
     canvas.fire('mouse:up', {})
