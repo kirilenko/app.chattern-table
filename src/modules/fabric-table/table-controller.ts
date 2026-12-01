@@ -44,7 +44,7 @@ import {
 import { addTable } from './add-table'
 import { BoardToCellDrop, findTableAt } from './cell-drop'
 import { CellEditor, type EditorExit } from './cell-editor'
-import { isUserSized, USER_SIZED_KEY } from './layout'
+import { columnAt, isUserSized, rowAt, USER_SIZED_KEY } from './layout'
 import {
   type CellObjectRef,
   type InsertHandle,
@@ -134,6 +134,8 @@ export class TableController {
   private focus: CellAddress = { col: 0, row: 0 }
   private editor: CellEditor | null = null
   private dragging = false
+  /** Dragging over the row/column strips: selects whole rows/columns from `from` to the pointer. */
+  private lineDrag: { axis: 'col' | 'row'; from: number } | null = null
   /**
    * Row or column border being dragged: the size follows the pointer, one undo step on release.
    * A row gets a minimum height: it can be taller than its content, never shorter.
@@ -388,6 +390,8 @@ export class TableController {
     table.setSelection(null)
     table.setSelectedObject(null)
     table.setInsertHover(null)
+    table.setLineHover(null)
+    this.lineDrag = null
     this.resize = null
     this.canvas.requestRenderAll()
     this.notify()
@@ -568,6 +572,23 @@ export class TableController {
       this.insertAt(handle)
       return
     }
+    // Row/column strips are outside the table too.
+    const line =
+      local && this.table
+        ? this.table.lineHandleAt(local, this.isTouch(opt) ? 6 : 2)
+        : null
+    if (line && this.table) {
+      this.editor?.finish('blur')
+      const from = opt.e.shiftKey
+        ? line.axis === 'col'
+          ? this.anchor.col
+          : this.anchor.row
+        : line.index
+      this.selectLines(line.axis, from, line.index)
+      this.lineDrag = { axis: line.axis, from }
+      this.canvas.setActiveObject(this.table)
+      return
+    }
     const corner =
       local && target === this.table
         ? this.table.objectHandleAt(
@@ -698,6 +719,24 @@ export class TableController {
       return
     }
 
+    if (this.lineDrag) {
+      const { axis, from } = this.lineDrag
+      const local = table.toLocalPoint(this.scenePoint(opt))
+      const index =
+        axis === 'col'
+          ? columnAt(table.tableLayout, local.x)
+          : rowAt(table.tableLayout, local.y)
+      const last =
+        axis === 'col'
+          ? table.model.columns.length - 1
+          : table.model.rows.length - 1
+      // Past the table edge: the first or the last line.
+      const position = axis === 'col' ? local.x : local.y
+      const clamped = index >= 0 ? index : position < 0 ? 0 : last
+      this.selectLines(axis, from, clamped)
+      return
+    }
+
     if (this.objectResize) {
       const { before, corner, opposite, ref, startHeight, startWidth } =
         this.objectResize
@@ -722,11 +761,13 @@ export class TableController {
       const { border, handle, local } = this.hitEdges(opt)
       // Redraw only when the highlighted "+" changes, not on every pointer move.
       if (table.setInsertHover(handle)) this.canvas.requestRenderAll()
+      const line = local && !handle ? table.lineHandleAt(local, 2) : null
+      if (table.setLineHover(line)) this.canvas.requestRenderAll()
       const corner = local
         ? table.objectHandleAt(local, HANDLE_HIT.mouse)
         : null
       if (corner !== null) this.canvas.setCursor(cornerCursor(corner))
-      else if (handle) this.canvas.setCursor('pointer')
+      else if (handle || line) this.canvas.setCursor('pointer')
       else if (border)
         this.canvas.setCursor(
           border.axis === 'col' ? 'col-resize' : 'row-resize',
@@ -739,6 +780,7 @@ export class TableController {
 
   private onMouseUp = () => {
     this.dragging = false
+    this.lineDrag = null
     const objectResize = this.objectResize
     this.objectResize = null
     if (objectResize && this.table) {
@@ -957,10 +999,37 @@ export class TableController {
         return
       }
     }
+    // Excel shortcuts: Ctrl/Cmd+Space — columns, Shift+Space — rows, Ctrl/Cmd+A — the whole table.
+    const mod = event.ctrlKey || event.metaKey
+    const range = table.selection?.range
+    if (event.key === ' ' && range && (mod || event.shiftKey)) {
+      event.preventDefault()
+      if (mod) this.selectLines('col', range.start.col, range.end.col)
+      else this.selectLines('row', range.start.row, range.end.row)
+      return
+    }
+    if (mod && event.key.toLowerCase() === 'a') {
+      event.preventDefault()
+      this.selectLines('row', 0, table.model.rows.length - 1)
+      return
+    }
     if (isPrintable(event)) {
       event.preventDefault()
       this.startEditing(event.key)
     }
+  }
+
+  /** Selects whole columns (or rows) `from`..`to`; the cursor goes to the first cell. */
+  private selectLines(axis: 'col' | 'row', from: number, to: number) {
+    const table = this.table
+    if (!table) return
+    const lastRow = table.model.rows.length - 1
+    const lastCol = table.model.columns.length - 1
+    const anchor =
+      axis === 'col' ? { col: from, row: 0 } : { col: 0, row: from }
+    const focus =
+      axis === 'col' ? { col: to, row: lastRow } : { col: lastCol, row: to }
+    this.select(masterOf(table.model, anchor), focus)
   }
 
   /**

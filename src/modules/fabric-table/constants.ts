@@ -29,3 +29,11 @@ export const DROP_COLOR = '#2563eb'
 
 /** Auto-fit (double click on a column border) never makes a column wider than this. */
 export const FIT_MAX_COLUMN_WIDTH = 480
+
+/** Row/column selector strips along the top and left edges in table mode; screen pixels. */
+export const LINE_HANDLE_OFFSET = 3
+export const LINE_HANDLE_THICKNESS = 7
+/** Gap from the cell borders, so the strips never cover the "+" handles there. */
+export const LINE_HANDLE_INSET = 10
+export const LINE_HANDLE_COLOR = '#e5e7eb'
+export const LINE_HANDLE_HOVER_COLOR = '#93c5fd'

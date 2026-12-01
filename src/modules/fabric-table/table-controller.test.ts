@@ -929,3 +929,85 @@ describe('objects in cells', () => {
     expect(table.height).toBeGreaterThan(120)
   })
 })
+
+describe('selecting whole rows and columns', () => {
+  beforeEach(() => doubleTap(table, cellPoint(2, 0)))
+
+  /** Strips: 3–10 screen px above the table (columns) and left of it (rows). */
+  const columnStrip = (col: number) => new fabric.Point(col * 100 + 50, -6)
+  const rowStrip = (row: number) => new fabric.Point(-6, row * 40 + 20)
+  const all = (
+    fromRow: number,
+    fromCol: number,
+    toRow: number,
+    toCol: number,
+  ) => cellRange({ col: fromCol, row: fromRow }, { col: toCol, row: toRow })
+
+  it('a click on a column strip selects the whole column', () => {
+    down(undefined, columnStrip(0))
+    canvas.fire('mouse:up', {})
+    expect(table.selection?.range).toEqual(all(0, 0, 2, 0))
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 0 })
+    expect(controller.state.table).toBe(table)
+    expect(canvas.getActiveObject()).toBe(table)
+  })
+
+  it('a click on a row strip selects the whole row; Shift+click extends', () => {
+    down(undefined, rowStrip(2))
+    canvas.fire('mouse:up', {})
+    expect(table.selection?.range).toEqual(all(2, 0, 2, 2))
+    // Row 1 is crossed by the merge (0,1)-(1,2): the range grows to include it.
+    down(undefined, rowStrip(1), true)
+    canvas.fire('mouse:up', {})
+    expect(table.selection?.range).toEqual(all(0, 0, 2, 2))
+  })
+
+  it('dragging along the strips selects several columns', () => {
+    down(undefined, columnStrip(0))
+    canvas.fire('mouse:move', {
+      absolutePointer: columnStrip(2),
+      e: new MouseEvent('mousemove'),
+      pointer: columnStrip(2),
+    })
+    canvas.fire('mouse:up', {})
+    expect(table.selection?.range).toEqual(all(0, 0, 2, 2))
+  })
+
+  it('highlights the strip under the pointer', () => {
+    canvas.fire('mouse:move', {
+      absolutePointer: columnStrip(2),
+      e: new MouseEvent('mousemove'),
+      pointer: columnStrip(2),
+    })
+    expect(table.lineHover).toEqual({ axis: 'col', index: 2 })
+  })
+
+  it('Ctrl+Space selects the columns, Shift+Space the rows, Ctrl+A everything', () => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { ctrlKey: true, key: ' ' }),
+    )
+    expect(table.selection?.range).toEqual(all(0, 0, 2, 0))
+    key('ArrowDown')
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: ' ', shiftKey: true }),
+    )
+    // Row 1 is crossed by the merge (0,1)-(1,2), so row 0 joins the selection.
+    expect(table.selection?.range).toEqual(all(0, 0, 1, 2))
+    expect(controller.state.editing).toBe(false)
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'a', metaKey: true }),
+    )
+    expect(table.selection?.range).toEqual(all(0, 0, 2, 2))
+  })
+
+  it('a style applies to the whole selected column', () => {
+    down(undefined, columnStrip(0))
+    canvas.fire('mouse:up', {})
+    controller.setStyle({ align: 'center' })
+    expect(table.model.cells.map((row) => row[0]!.align)).toEqual([
+      'center',
+      'center',
+      'center',
+    ])
+  })
+})

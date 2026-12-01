@@ -6,9 +6,11 @@ import {
   type CellAddress,
   type CellObject,
   type CellRange,
+  colCount,
   createTable,
   masterOf,
   replaceObject,
+  rowCount,
   setText,
   type TableData,
 } from '@/modules/table-model'
@@ -27,6 +29,11 @@ import {
   INSERT_HANDLE_HOVER_RADIUS,
   INSERT_HANDLE_OFFSET,
   INSERT_HANDLE_RADIUS,
+  LINE_HANDLE_COLOR,
+  LINE_HANDLE_HOVER_COLOR,
+  LINE_HANDLE_INSET,
+  LINE_HANDLE_OFFSET,
+  LINE_HANDLE_THICKNESS,
   LINE_HEIGHT,
   SELECTION_FILL,
   TABLE_BACKGROUND,
@@ -133,6 +140,8 @@ export class Table extends fabric.Object {
   declare editingCell: CellAddress | null
   /** Highlighted "+" handle under the pointer (table mode only). */
   declare insertHover: InsertHandle | null
+  /** Row/column selector strip under the pointer (table mode only). */
+  declare lineHover: InsertHandle | null
   /** Cell highlighted while an object is dragged over it (drop target). */
   declare dropCell: CellAddress | null
   /** Object selected inside a cell (table mode): it can be dragged out, deleted or moved to the board. */
@@ -167,6 +176,7 @@ export class Table extends fabric.Object {
     this.selection = null
     this.editingCell = null
     this.insertHover = null
+    this.lineHover = null
     this.dropCell = null
     this.selectedObject = null
     this.hiddenObject = null
@@ -214,6 +224,50 @@ export class Table extends fabric.Object {
       x: 1 / (Math.abs(this.scaleX ?? 1) * zoom),
       y: 1 / (Math.abs(this.scaleY ?? 1) * zoom),
     }
+  }
+
+  /** Returns whether the hovered row/column strip changed (the canvas needs a redraw). */
+  setLineHover(handle: InsertHandle | null): boolean {
+    const same =
+      handle?.axis === this.lineHover?.axis &&
+      handle?.index === this.lineHover?.index
+    if (same) return false
+    this.lineHover = handle
+    this.dirty = true
+    return true
+  }
+
+  /**
+   * Row/column selector strip at a table-local point: the strips run along the top (columns) and the
+   * left (rows) edge, `extra` screen pixels of slack around them for fingers.
+   */
+  lineHandleAt(local: fabric.Point, extra: number): InsertHandle | null {
+    const unit = this.screenUnits()
+    const { colX, rowY } = this.tableLayout
+    const near = (value: number, unitSize: number) => {
+      const distance = -value / unitSize
+      return (
+        distance >= LINE_HANDLE_OFFSET - extra &&
+        distance <= LINE_HANDLE_OFFSET + LINE_HANDLE_THICKNESS + extra
+      )
+    }
+    const inside = (edges: number[], value: number, unitSize: number) => {
+      const inset = LINE_HANDLE_INSET * unitSize
+      for (let i = 0; i < edges.length - 1; i++) {
+        if (value >= edges[i]! + inset && value <= edges[i + 1]! - inset)
+          return i
+      }
+      return -1
+    }
+    if (near(local.y, unit.y)) {
+      const col = inside(colX, local.x, unit.x)
+      if (col >= 0) return { axis: 'col', index: col }
+    }
+    if (near(local.x, unit.x)) {
+      const row = inside(rowY, local.y, unit.y)
+      if (row >= 0) return { axis: 'row', index: row }
+    }
+    return null
   }
 
   /** The "+" handle within `radius` screen pixels of a table-local point. */
@@ -600,6 +654,7 @@ export class Table extends fabric.Object {
     ctx.translate(-width / 2, -height / 2)
     this.renderGrid(ctx)
     this.renderSelection(ctx)
+    this.renderLineHandles(ctx)
     this.renderInsertHandles(ctx)
     this.renderDropCell(ctx)
     ctx.restore()
@@ -629,6 +684,52 @@ export class Table extends fabric.Object {
   }
 
   /** Small dots on every row/column border outside the table; the hovered one becomes a "+". */
+  /** Strips above the columns and left of the rows: grey, light blue under the pointer, blue when the
+   *  whole row/column is selected. */
+  private renderLineHandles(ctx: CanvasRenderingContext2D) {
+    const range = this.selection?.range
+    if (!range) return
+    const unit = this.screenUnits()
+    const { colX, rowY } = this.tableLayout
+    const fullColumns =
+      range.start.row === 0 && range.end.row === rowCount(this.model) - 1
+    const fullRows =
+      range.start.col === 0 && range.end.col === colCount(this.model) - 1
+    const color = (axis: 'col' | 'row', index: number) => {
+      const [start, end, full] =
+        axis === 'col'
+          ? [range.start.col, range.end.col, fullColumns]
+          : [range.start.row, range.end.row, fullRows]
+      if (full && index >= start && index <= end) return CURSOR_COLOR
+      const hover = this.lineHover
+      if (hover?.axis === axis && hover.index === index)
+        return LINE_HANDLE_HOVER_COLOR
+      return LINE_HANDLE_COLOR
+    }
+    const strip = (x: number, y: number, width: number, height: number) => {
+      ctx.beginPath()
+      ctx.roundRect(x, y, width, height, Math.min(width, height) / 2)
+      ctx.fill()
+    }
+
+    const top = -(LINE_HANDLE_OFFSET + LINE_HANDLE_THICKNESS) * unit.y
+    const left = -(LINE_HANDLE_OFFSET + LINE_HANDLE_THICKNESS) * unit.x
+    for (let i = 0; i < colX.length - 1; i++) {
+      const inset = LINE_HANDLE_INSET * unit.x
+      const width = colX[i + 1]! - colX[i]! - 2 * inset
+      if (width <= 0) continue
+      ctx.fillStyle = color('col', i)
+      strip(colX[i]! + inset, top, width, LINE_HANDLE_THICKNESS * unit.y)
+    }
+    for (let i = 0; i < rowY.length - 1; i++) {
+      const inset = LINE_HANDLE_INSET * unit.y
+      const height = rowY[i + 1]! - rowY[i]! - 2 * inset
+      if (height <= 0) continue
+      ctx.fillStyle = color('row', i)
+      strip(left, rowY[i]! + inset, LINE_HANDLE_THICKNESS * unit.x, height)
+    }
+  }
+
   private renderInsertHandles(ctx: CanvasRenderingContext2D) {
     if (!this.selection) return
     const unit = this.screenUnits()
