@@ -4,3 +4,6 @@ dist
 .DS_Store
 .idea/
 coverage
+
+# the project uses pnpm; an accidental npm install must not leak its lockfile
+package-lock.json

@@ -5,11 +5,6 @@
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "onFail": "error",
-      "version": "10.34.9"
-    },
     "runtime": {
       "name": "node",
       "onFail": "download",
@@ -17,6 +12,7 @@
     }
   },
   "scripts": {
+    "deps": "pnpm install",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
