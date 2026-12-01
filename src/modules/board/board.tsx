@@ -3,20 +3,35 @@ import { useRenderLog } from 'react-render-log'
 import Box from '@mui/material/Box'
 import { fabric } from 'fabric'
 
+import { BoardHistory } from './history'
+import { attachBoardKeyboard } from './keyboard'
 import { applyTool, type BoardTool } from './tools'
 import { attachViewportControls } from './viewport'
 
+/** What the board gives to the app once it is created. */
+export type BoardApi = {
+  canvas: fabric.Canvas
+  history: BoardHistory
+}
+
 export type BoardProps = {
-  /** Called once the fabric canvas is created; the canvas is disposed when the board unmounts. */
-  onReady?: (canvas: fabric.Canvas | null) => void
+  /** Called once the canvas is created (and with `null` when the board unmounts). */
+  onReady?: (board: BoardApi | null) => void
+  /** localStorage key for autosave; without it the board is not saved. */
+  storageKey?: string
   tool: BoardTool
 }
 
-export const Board = memo(function Board({ onReady, tool }: BoardProps) {
-  useRenderLog('Board', { details: { onReady, tool } })
+export const Board = memo(function Board({
+  onReady,
+  storageKey,
+  tool,
+}: BoardProps) {
+  useRenderLog('Board', { details: { onReady, storageKey, tool } })
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<fabric.Canvas | null>(null)
   const onReadyRef = useRef(onReady)
+  const storageKeyRef = useRef(storageKey)
 
   useEffect(() => {
     onReadyRef.current = onReady
@@ -49,10 +64,16 @@ export const Board = memo(function Board({ onReady, tool }: BoardProps) {
     observer.observe(container)
 
     const detachViewport = attachViewportControls(canvas)
-    onReadyRef.current?.(canvas)
+    const history = new BoardHistory(canvas, {
+      storageKey: storageKeyRef.current,
+    })
+    const detachKeyboard = attachBoardKeyboard(canvas, history)
+    onReadyRef.current?.({ canvas, history })
 
     return () => {
       onReadyRef.current?.(null)
+      detachKeyboard()
+      history.dispose()
       detachViewport()
       observer.disconnect()
       canvasRef.current = null
