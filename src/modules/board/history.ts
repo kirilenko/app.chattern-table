@@ -46,7 +46,12 @@ export class BoardHistory {
     this.current = this.snapshot()
 
     const saved = this.readStorage()
-    if (saved) this.load(saved, { resetHistory: true })
+    // Deferred: React StrictMode creates and disposes the board right away in development; fabric's
+    // loadFromJSON() clears the canvas before any callback, so it must not start on a disposed board.
+    if (saved)
+      queueMicrotask(() => {
+        if (!this.disposed) this.load(saved, { resetHistory: true })
+      })
   }
 
   dispose() {
