@@ -1,4 +1,4 @@
-import { type PointerEvent, useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { useRenderLog } from 'react-render-log'
 import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined'
 import Box from '@mui/material/Box'
@@ -19,7 +19,7 @@ export type TablePickerProps = {
 type Size = { cols: number; rows: number }
 
 /** Size under the pointer, 1-based; the grid cell at the pointer is included. */
-const sizeAt = (event: PointerEvent<HTMLElement>): Size => {
+const sizeAt = (event: MouseEvent<HTMLElement>): Size => {
   const rect = event.currentTarget.getBoundingClientRect()
   const step = CELL + GAP
   const clamp = (value: number, max: number) =>
@@ -37,6 +37,11 @@ export const TablePicker = ({ onPick }: TablePickerProps) => {
   useRenderLog('TablePicker', { details: { anchor, onPick, size } })
 
   const close = () => setAnchor(null)
+  // Keep the same object while the pointer stays over the same grid cell: no re-render.
+  const updateSize = (next: Size) =>
+    setSize((prev) =>
+      prev.rows === next.rows && prev.cols === next.cols ? prev : next,
+    )
 
   return (
     <>
@@ -60,17 +65,14 @@ export const TablePicker = ({ onPick }: TablePickerProps) => {
         </Typography>
         <Box
           aria-label={`Вставить таблицу ${size.rows} на ${size.cols}`}
-          onClick={() => {
-            onPick(size.rows, size.cols)
+          onClick={(event) => {
+            // The size under the click itself: a tap on a tablet sends no pointer moves before it.
+            const picked = sizeAt(event)
+            onPick(picked.rows, picked.cols)
             close()
           }}
-          onPointerMove={(event) => {
-            const next = sizeAt(event)
-            // Keep the same object while the pointer stays over the same grid cell: no re-render.
-            setSize((prev) =>
-              prev.rows === next.rows && prev.cols === next.cols ? prev : next,
-            )
-          }}
+          onPointerDown={(event) => updateSize(sizeAt(event))}
+          onPointerMove={(event) => updateSize(sizeAt(event))}
           role="button"
           sx={{
             cursor: 'pointer',
