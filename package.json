@@ -12,6 +12,7 @@
     }
   },
   "scripts": {
+    "preinstall": "node scripts/require-pnpm.js",
     "deps": "pnpm install",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
