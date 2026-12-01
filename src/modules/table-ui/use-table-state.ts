@@ -8,6 +8,7 @@ import type {
 const NO_TABLE: TableControllerState = {
   editing: false,
   model: null,
+  selectedObject: null,
   selection: null,
   table: null,
 }

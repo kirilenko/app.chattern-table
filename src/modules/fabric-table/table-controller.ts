@@ -44,7 +44,12 @@ import {
 import { addTable } from './add-table'
 import { BoardToCellDrop, findTableAt } from './cell-drop'
 import { CellEditor, type EditorExit } from './cell-editor'
-import { type InsertHandle, Table, type TableSelection } from './table'
+import {
+  type CellObjectRef,
+  type InsertHandle,
+  Table,
+  type TableSelection,
+} from './table'
 
 /** Hit areas in screen pixels: a finger needs more room than a mouse. */
 const HANDLE_HIT = { mouse: 10, touch: 18 }
@@ -68,6 +73,8 @@ export type TableControllerState = {
   editing: boolean
   /** Model of the active table (changes with every edit, so the UI can enable/disable buttons). */
   model: TableData | null
+  /** Object selected inside a cell: the toolbar offers "move to board" and "delete". */
+  selectedObject: CellObjectRef | null
   selection: TableSelection | null
   /** The table in table mode, if any (only one at a time). */
   table: Table | null
@@ -76,6 +83,7 @@ export type TableControllerState = {
 const EMPTY_STATE: TableControllerState = {
   editing: false,
   model: null,
+  selectedObject: null,
   selection: null,
   table: null,
 }
@@ -340,6 +348,7 @@ export class TableController {
     if (this.savedProps) table.set(this.savedProps)
     this.savedProps = null
     table.setSelection(null)
+    table.setSelectedObject(null)
     table.setInsertHover(null)
     this.resize = null
     this.canvas.requestRenderAll()
@@ -383,11 +392,17 @@ export class TableController {
     this.notify()
   }
 
-  private select(anchor: CellAddress, focus: CellAddress) {
+  /** Sets the cell selection; a selected cell object is kept only when passed (anything else drops it). */
+  private select(
+    anchor: CellAddress,
+    focus: CellAddress,
+    object: CellObjectRef | null = null,
+  ) {
     const table = this.table
     if (!table) return
     this.anchor = anchor
     this.focus = focus
+    table.setSelectedObject(object)
     table.setSelection({
       cursor: anchor,
       range: expandRange(table.model, cellRange(anchor, focus)),
@@ -557,9 +572,22 @@ export class TableController {
     if (target === this.table) {
       if (!cell) return
       const objectHit = local ? target.objectAt(local) : null
-      if (objectHit && !isDouble) {
+      // A press on a cell object always works with the object (select, then drag); a quick second
+      // press to drag a just selected picture must not start text editing as a double click.
+      if (objectHit) {
         this.editor?.finish('blur')
-        this.select(objectHit.cell, objectHit.cell)
+        const selected = target.selectedObject
+        const isSelected =
+          !!selected &&
+          addressEquals(selected.cell, objectHit.cell) &&
+          selected.index === objectHit.index
+        this.select(objectHit.cell, objectHit.cell, objectHit)
+        if (!isSelected) {
+          // The first click only selects the object. Dragging from it selects cells as usual:
+          // pictures fill their cells, and a range selection must not pull them out by accident.
+          this.dragging = true
+          return
+        }
         const point = this.scenePoint(opt)
         this.objectDrag = {
           ...objectHit,
@@ -720,12 +748,45 @@ export class TableController {
       this.canvas.requestRenderAll()
       return
     }
-    // Left on the board: the source table change and the new object are one undo step.
+    this.finishOnBoard(source, object)
+  }
+
+  /** A cell object left on the board: the source table change and the new object are one undo step. */
+  private finishOnBoard(source: Table, object: fabric.Object) {
+    object.excludeFromExport = false
     this.modified(source)
     this.canvas.fire('object:modified', { target: object })
     this.exit()
     this.canvas.setActiveObject(object)
     this.canvas.requestRenderAll()
+  }
+
+  /** Deletes the selected cell object (Delete key, toolbar); one undo step. */
+  removeSelectedObject() {
+    const table = this.table
+    const ref = table?.selectedObject
+    if (!table || !ref) return
+    this.commit(table, removeObject(table.model, ref.cell, ref.index))
+    this.select(this.anchor, this.focus)
+  }
+
+  /**
+   * Moves the selected cell object to the board, where it was drawn, in its own size (toolbar button:
+   * easier than dragging a small picture with a finger). Leaves table mode and selects the object.
+   */
+  moveSelectedObjectToBoard() {
+    const table = this.table
+    const ref = table?.selectedObject
+    if (!table || !ref) return
+    const rect = table.objectRect(ref)
+    const center = rect
+      ? table.toScenePoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      : table.getCenterPoint()
+    const object = this.takeOutOfCell(table, ref.cell, ref.index)
+    if (!object) return
+    object.setPositionByOrigin(center, 'center', 'center')
+    object.setCoords()
+    this.finishOnBoard(table, object)
   }
 
   private onObjectRemoved = (opt: fabric.IEvent) => {
@@ -749,7 +810,9 @@ export class TableController {
         return
       case 'Escape':
         event.preventDefault()
-        this.exit()
+        // Esc goes one level up: from the selected object to its cell, then out of table mode.
+        if (table.selectedObject) this.select(this.anchor, this.focus)
+        else this.exit()
         return
       case 'Enter':
       case 'F2':
@@ -759,6 +822,10 @@ export class TableController {
       case 'Delete':
       case 'Backspace': {
         event.preventDefault()
+        if (table.selectedObject) {
+          this.removeSelectedObject()
+          return
+        }
         const { range } = table.selection ?? {}
         if (range) this.commit(table, clearContent(table.model, range))
         return
@@ -861,6 +928,7 @@ export class TableController {
       ? {
           editing: !!this.editor,
           model: table.model,
+          selectedObject: table.selectedObject,
           selection: table.selection,
           table,
         }

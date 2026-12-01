@@ -4,11 +4,13 @@ import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternate
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import CallMergeIcon from '@mui/icons-material/CallMerge'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
+import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
 import FormatAlignCenterIcon from '@mui/icons-material/FormatAlignCenter'
 import FormatAlignLeftIcon from '@mui/icons-material/FormatAlignLeft'
 import FormatAlignRightIcon from '@mui/icons-material/FormatAlignRight'
 import FormatColorFillIcon from '@mui/icons-material/FormatColorFill'
 import FormatColorResetIcon from '@mui/icons-material/FormatColorReset'
+import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
 import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom'
 import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter'
 import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop'
@@ -138,10 +140,11 @@ const DropdownMenu = ({
 export const TableToolbar = memo(function TableToolbar({
   controller,
 }: TableToolbarProps) {
-  const { editing, model, selection, table } = useTableState(controller)
+  const { editing, model, selectedObject, selection, table } =
+    useTableState(controller)
   const [fillAnchor, setFillAnchor] = useState<HTMLElement | null>(null)
   useRenderLog('TableToolbar', {
-    details: { controller, editing, model, selection, table },
+    details: { controller, editing, model, selectedObject, selection, table },
   })
 
   if (!controller || !table || !model || !selection) return null
@@ -240,6 +243,30 @@ export const TableToolbar = memo(function TableToolbar({
           />
         ))}
       </Popover>
+      {selectedObject && (
+        <>
+          <Tooltip title="Вынести на доску">
+            <IconButton
+              aria-label="Вынести на доску"
+              color="primary"
+              onClick={() => controller.moveSelectedObjectToBoard()}
+              size="small"
+            >
+              <OpenInNewOutlinedIcon />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Удалить объект (Delete)">
+            <IconButton
+              aria-label="Удалить объект"
+              color="primary"
+              onClick={() => controller.removeSelectedObject()}
+              size="small"
+            >
+              <DeleteOutlineOutlinedIcon />
+            </IconButton>
+          </Tooltip>
+        </>
+      )}
       <Tooltip title="Картинка в клетку">
         <IconButton
           aria-label="Картинка в клетку"

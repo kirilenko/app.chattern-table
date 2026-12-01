@@ -643,8 +643,12 @@ describe('objects in cells', () => {
     )!.objects[0]!
     const onObject = new fabric.Point(slot.x + 5, slot.y + 5)
 
+    // First click selects the object, the next press drags it.
     down(table, onObject)
+    canvas.fire('mouse:up', {})
     expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+    expect(table.selectedObject).toEqual({ cell: { col: 0, row: 2 }, index: 0 })
+    down(table, onObject)
     moveTo(new fabric.Point(600, 500))
     canvas.fire('mouse:up', {})
 
@@ -665,6 +669,8 @@ describe('objects in cells', () => {
       (cell) => cell.address.row === 2 && cell.address.col === 0,
     )!.objects[0]!
     down(table, new fabric.Point(slot.x + 5, slot.y + 5))
+    canvas.fire('mouse:up', {})
+    down(table, new fabric.Point(slot.x + 5, slot.y + 5))
     moveTo(cellPoint(2, 2))
     expect(table.dropCell).toEqual({ col: 2, row: 2 })
     canvas.fire('mouse:up', {})
@@ -676,7 +682,70 @@ describe('objects in cells', () => {
     expect(controller.state.table).toBe(table)
   })
 
-  it('a click on a cell object only selects its cell', () => {
+  const slotPoint = () => {
+    const slot = table.tableLayout.cells.find(
+      (cell) => cell.address.row === 2 && cell.address.col === 0,
+    )!.objects[0]!
+    return new fabric.Point(slot.x + 5, slot.y + 5)
+  }
+
+  it('dragging from an unselected object selects cells, it does not pull the object out', () => {
+    rectIn({ col: 0, row: 2 })
+    doubleTap(table, cellPoint(0, 0))
+    down(table, slotPoint())
+    moveTo(cellPoint(2, 2))
+    canvas.fire('mouse:up', {})
+    expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(1)
+    expect(table.selection?.range).toEqual(
+      cellRange({ col: 0, row: 2 }, { col: 2, row: 2 }),
+    )
+    expect(table.selectedObject).toBeNull()
+  })
+
+  it('Delete removes only the selected object, Esc deselects it before leaving table mode', () => {
+    table.setModel(setText(table.model, { col: 0, row: 2 }, 'caption'))
+    rectIn({ col: 0, row: 2 })
+    rectIn({ col: 0, row: 2 })
+    doubleTap(table, cellPoint(0, 0))
+    down(table, slotPoint())
+    canvas.fire('mouse:up', {})
+    key('Delete')
+    expect(getCell(table.model, { col: 0, row: 2 })).toMatchObject({
+      objects: [expect.objectContaining({ type: 'rect' })],
+      text: 'caption',
+    })
+    expect(table.selectedObject).toBeNull()
+
+    down(table, slotPoint())
+    canvas.fire('mouse:up', {})
+    key('Escape')
+    expect(table.selectedObject).toBeNull()
+    expect(controller.state.table).toBe(table)
+    key('Escape')
+    expect(controller.state.table).toBeNull()
+  })
+
+  it('"move to board" puts the selected object on the board where it was drawn', () => {
+    rectIn({ col: 0, row: 2 })
+    doubleTap(table, cellPoint(0, 0))
+    down(table, slotPoint())
+    canvas.fire('mouse:up', {})
+    expect(controller.state.selectedObject).toEqual({
+      cell: { col: 0, row: 2 },
+      index: 0,
+    })
+    const rect = table.objectRect(table.selectedObject!)!
+    controller.moveSelectedObjectToBoard()
+    const onBoard = canvas
+      .getObjects()
+      .find((object) => object.type === 'rect')!
+    expect(onBoard.getCenterPoint().x).toBeCloseTo(rect.x + rect.width / 2)
+    expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(0)
+    expect(canvas.getActiveObject()).toBe(onBoard)
+    expect(controller.state.table).toBeNull()
+  })
+
+  it('a click on a cell object selects it and its cell', () => {
     rectIn({ col: 0, row: 2 })
     doubleTap(table, cellPoint(0, 0))
     const slot = table.tableLayout.cells.find(
@@ -686,6 +755,7 @@ describe('objects in cells', () => {
     canvas.fire('mouse:up', {})
     expect(getCell(table.model, { col: 0, row: 2 }).objects).toHaveLength(1)
     expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+    expect(table.selectedObject).toEqual({ cell: { col: 0, row: 2 }, index: 0 })
   })
 
   it('puts an object into a cell as one step; the table draws it, the canvas does not hold it', () => {

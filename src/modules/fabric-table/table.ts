@@ -53,6 +53,9 @@ export type TableSelection = {
 /** A "+" handle: insert a row or column before line `index` (`index === count` appends). */
 export type InsertHandle = { axis: Axis; index: number }
 
+/** An object inside a cell: the cell (top-left of a merge) and the index in `cell.objects`. */
+export type CellObjectRef = { cell: CellAddress; index: number }
+
 export type TableOptions = fabric.IObjectOptions & {
   model?: TableData
   tableId?: string
@@ -114,6 +117,8 @@ export class Table extends fabric.Object {
   declare insertHover: InsertHandle | null
   /** Cell highlighted while an object is dragged over it (drop target). */
   declare dropCell: CellAddress | null
+  /** Object selected inside a cell (table mode): it can be dragged out, deleted or moved to the board. */
+  declare selectedObject: CellObjectRef | null
   declare tableLayout: TableLayout
 
   declare private textboxes: Map<string, fabric.Textbox>
@@ -140,6 +145,7 @@ export class Table extends fabric.Object {
     this.editingCell = null
     this.insertHover = null
     this.dropCell = null
+    this.selectedObject = null
     this.textboxes = new Map()
     this.measuringTextbox = new fabric.Textbox('', {})
     this.liveObjects = new WeakMap()
@@ -285,6 +291,19 @@ export class Table extends fabric.Object {
    * an object dropped from the board), so it is not enlivened and decoded a second time.
    */
   /** Returns whether the highlighted drop cell changed (the canvas needs a redraw). */
+  setSelectedObject(ref: CellObjectRef | null) {
+    this.selectedObject = ref
+    this.dirty = true
+  }
+
+  /** Where a cell object is drawn, in table coordinates. */
+  objectRect({ cell, index }: CellObjectRef): Rect | null {
+    const slot = findCellLayout(this.tableLayout, cell)?.objects.find(
+      (item) => item.index === index,
+    )
+    return slot ?? null
+  }
+
   setDropCell(address: CellAddress | null): boolean {
     const same =
       address?.row === this.dropCell?.row && address?.col === this.dropCell?.col
@@ -295,7 +314,7 @@ export class Table extends fabric.Object {
   }
 
   /** The cell object under a table-local point: its cell and index in `cell.objects`. */
-  objectAt(local: fabric.Point): { cell: CellAddress; index: number } | null {
+  objectAt(local: fabric.Point): CellObjectRef | null {
     for (const { address, objects } of this.tableLayout.cells) {
       for (const slot of objects) {
         const inside =
@@ -605,6 +624,33 @@ export class Table extends fabric.Object {
       cursor.box.width - CURSOR_WIDTH,
       cursor.box.height - CURSOR_WIDTH,
     )
+    this.renderSelectedObject(ctx)
+  }
+
+  /** A frame with corner squares around the selected cell object, like a selected board object. */
+  private renderSelectedObject(ctx: CanvasRenderingContext2D) {
+    const rect = this.selectedObject && this.objectRect(this.selectedObject)
+    if (!rect) return
+    const unit = this.screenUnits()
+    const pad = 2 * unit.x
+    const x = rect.x - pad
+    const y = rect.y - pad
+    const width = rect.width + 2 * pad
+    const height = rect.height + 2 * pad
+    ctx.strokeStyle = CURSOR_COLOR
+    ctx.lineWidth = 1.5 * unit.x
+    ctx.strokeRect(x, y, width, height)
+    const size = 7 * unit.x
+    ctx.fillStyle = '#ffffff'
+    for (const [cx, cy] of [
+      [x, y],
+      [x + width, y],
+      [x, y + height],
+      [x + width, y + height],
+    ] as const) {
+      ctx.fillRect(cx - size / 2, cy - size / 2, size, size)
+      ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
+    }
   }
 }
 
