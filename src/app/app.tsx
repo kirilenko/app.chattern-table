@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRenderLog } from 'react-render-log'
 import Box from '@mui/material/Box'
 import type { fabric } from 'fabric'
@@ -16,24 +16,32 @@ import { TablePicker } from '@/modules/table-ui'
 export const App = () => {
   const [tool, setTool] = useState<BoardTool>('select')
   const [canvas, setCanvas] = useState<fabric.Canvas | null>(null)
+  // Handlers read the canvas from a ref, so they keep one identity and memoized children do not re-render
+  // when the canvas appears.
+  const canvasRef = useRef<fabric.Canvas | null>(null)
   useRenderLog('App', { details: { canvas, tool } })
 
-  const handleAddShape = useCallback(
-    (shape: BoardShape) => {
-      if (!canvas) return
-      setTool('select')
-      addShape(canvas, shape)
-    },
-    [canvas],
-  )
+  const handleReady = useCallback((next: fabric.Canvas | null) => {
+    canvasRef.current = next
+    setCanvas(next)
+  }, [])
 
-  const handleAddTable = useCallback(
-    (rows: number, cols: number) => {
-      if (!canvas) return
-      setTool('select')
-      addTable(canvas, rows, cols)
-    },
-    [canvas],
+  const handleAddShape = useCallback((shape: BoardShape) => {
+    if (!canvasRef.current) return
+    setTool('select')
+    addShape(canvasRef.current, shape)
+  }, [])
+
+  const handleAddTable = useCallback((rows: number, cols: number) => {
+    if (!canvasRef.current) return
+    setTool('select')
+    addTable(canvasRef.current, rows, cols)
+  }, [])
+
+  // Same element between renders, so the toolbar's memo is not broken by `children`.
+  const extraTools = useMemo(
+    () => <TablePicker onPick={handleAddTable} />,
+    [handleAddTable],
   )
 
   // One controller per canvas: table mode, cursor, keyboard.
@@ -52,13 +60,13 @@ export const App = () => {
         width: '100vw',
       }}
     >
-      <Board onReady={setCanvas} tool={tool} />
+      <Board onReady={handleReady} tool={tool} />
       <BoardToolbar
         onAddShape={handleAddShape}
         onToolChange={setTool}
         tool={tool}
       >
-        <TablePicker onPick={handleAddTable} />
+        {extraTools}
       </BoardToolbar>
     </Box>
   )

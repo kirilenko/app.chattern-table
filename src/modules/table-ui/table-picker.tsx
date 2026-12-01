@@ -64,7 +64,13 @@ export const TablePicker = ({ onPick }: TablePickerProps) => {
             onPick(size.rows, size.cols)
             close()
           }}
-          onPointerMove={(event) => setSize(sizeAt(event))}
+          onPointerMove={(event) => {
+            const next = sizeAt(event)
+            // Keep the same object while the pointer stays over the same grid cell: no re-render.
+            setSize((prev) =>
+              prev.rows === next.rows && prev.cols === next.cols ? prev : next,
+            )
+          }}
           role="button"
           sx={{
             cursor: 'pointer',

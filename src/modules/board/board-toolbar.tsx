@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { useRenderLog } from 'react-render-log'
 import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined'
 import CreateIcon from '@mui/icons-material/Create'
@@ -27,12 +27,12 @@ type ToolbarButton = {
   pressed?: boolean
 }
 
-export const BoardToolbar = ({
+export const BoardToolbar = memo(function BoardToolbar({
   children,
   onAddShape,
   onToolChange,
   tool,
-}: BoardToolbarProps) => {
+}: BoardToolbarProps) {
   useRenderLog('BoardToolbar', {
     details: { children, onAddShape, onToolChange, tool },
   })
@@ -90,4 +90,4 @@ export const BoardToolbar = ({
       {children}
     </Paper>
   )
-}
+})
