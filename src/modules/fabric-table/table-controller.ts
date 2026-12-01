@@ -1,5 +1,6 @@
 import { fabric } from 'fabric'
 
+import { readClipboardTable, serializeRange } from '@/modules/table-clipboard'
 import {
   addressEquals,
   type CellAddress,
@@ -11,20 +12,24 @@ import {
   deleteRows,
   type Direction,
   expandRange,
+  gridSize,
   insertColumns,
   insertRows,
   masterOf,
   mergeCells,
   move,
+  pasteGrid,
   rangeSize,
   rowCount,
   setColumnWidth,
   setStyle as setStyleIn,
   type TableData,
+  tableFromGrid,
   tabStep,
   unmergeRange,
 } from '@/modules/table-model'
 
+import { addTable } from './add-table'
 import { CellEditor, type EditorExit } from './cell-editor'
 import { type InsertHandle, Table, type TableSelection } from './table'
 
@@ -114,6 +119,9 @@ export class TableController {
     canvas.on('mouse:up', this.onMouseUp)
     canvas.on('object:removed', this.onObjectRemoved)
     document.addEventListener('keydown', this.onKeyDown)
+    document.addEventListener('paste', this.onPaste)
+    document.addEventListener('copy', this.onCopy)
+    document.addEventListener('cut', this.onCut)
   }
 
   dispose() {
@@ -123,6 +131,9 @@ export class TableController {
     this.canvas.off('mouse:up', this.onMouseUp)
     this.canvas.off('object:removed', this.onObjectRemoved)
     document.removeEventListener('keydown', this.onKeyDown)
+    document.removeEventListener('paste', this.onPaste)
+    document.removeEventListener('copy', this.onCopy)
+    document.removeEventListener('cut', this.onCut)
     this.listeners.clear()
   }
 
@@ -520,6 +531,56 @@ export class TableController {
       event.preventDefault()
       this.startEditing(event.key)
     }
+  }
+
+  /**
+   * Paste from Excel/Sheets/another table: in table mode it goes to the cursor cell (the table grows
+   * when needed); otherwise a real table on the clipboard becomes a new table on the board.
+   * Text typed into a cell or any input is left to the browser.
+   */
+  private onPaste = (event: ClipboardEvent) => {
+    if (this.editor || isTypingTarget(event.target) || !event.clipboardData)
+      return
+    const clipboard = readClipboardTable({
+      html: event.clipboardData.getData('text/html'),
+      text: event.clipboardData.getData('text/plain'),
+    })
+    if (!clipboard) return
+
+    if (this.table) {
+      event.preventDefault()
+      const at = this.anchor
+      const { cols, rows } = gridSize(clipboard.grid)
+      this.structural((model) => ({
+        cursor: at,
+        focus: { col: at.col + cols - 1, row: at.row + rows - 1 },
+        model: pasteGrid(model, at, clipboard.grid),
+      }))
+      return
+    }
+    if (!clipboard.isTable) return
+    event.preventDefault()
+    addTable(this.canvas, tableFromGrid(clipboard.grid))
+  }
+
+  /** Copies the selected range as HTML (structure and styles) and TSV. */
+  private onCopy = (event: ClipboardEvent) => {
+    const table = this.table
+    const range = table?.selection?.range
+    if (!table || !range || this.editor || isTypingTarget(event.target)) return
+    if (!event.clipboardData) return
+    const { html, text } = serializeRange(table.model, range)
+    event.clipboardData.setData('text/html', html)
+    event.clipboardData.setData('text/plain', text)
+    event.preventDefault()
+  }
+
+  private onCut = (event: ClipboardEvent) => {
+    const table = this.table
+    const range = table?.selection?.range
+    this.onCopy(event)
+    if (table && range && event.defaultPrevented)
+      this.commit(table, clearContent(table.model, range))
   }
 
   private notify() {

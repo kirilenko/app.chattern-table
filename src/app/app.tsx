@@ -11,6 +11,7 @@ import {
   BoardToolbar,
 } from '@/modules/board'
 import { addTable, TableController } from '@/modules/fabric-table'
+import { createTable } from '@/modules/table-model'
 import { TablePicker, TableToolbar } from '@/modules/table-ui'
 
 export const App = () => {
@@ -39,7 +40,7 @@ export const App = () => {
   const handleAddTable = useCallback((rows: number, cols: number) => {
     if (!canvasRef.current) return
     setTool('select')
-    addTable(canvasRef.current, rows, cols)
+    addTable(canvasRef.current, createTable(rows, cols))
   }, [])
 
   // Same element between renders, so the toolbar's memo is not broken by `children`.
