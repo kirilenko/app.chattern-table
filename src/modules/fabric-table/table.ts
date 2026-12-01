@@ -1,6 +1,7 @@
 import { fabric } from 'fabric'
 
 import {
+  type Axis,
   type Cell,
   type CellAddress,
   type CellObject,
@@ -18,6 +19,11 @@ import {
   FONT_SIZE,
   GRID_COLOR,
   GRID_WIDTH,
+  INSERT_HANDLE_COLOR,
+  INSERT_HANDLE_HOVER_COLOR,
+  INSERT_HANDLE_HOVER_RADIUS,
+  INSERT_HANDLE_OFFSET,
+  INSERT_HANDLE_RADIUS,
   LINE_HEIGHT,
   SELECTION_FILL,
   TABLE_BACKGROUND,
@@ -40,6 +46,9 @@ export type TableSelection = {
   /** Selected range, already expanded to whole merges. */
   range: CellRange
 }
+
+/** A "+" handle: insert a row or column before line `index` (`index === count` appends). */
+export type InsertHandle = { axis: Axis; index: number }
 
 export type TableOptions = fabric.IObjectOptions & {
   model?: TableData
@@ -98,6 +107,8 @@ export class Table extends fabric.Object {
   declare selection: TableSelection | null
   /** Cell whose text is being edited in place: its own text is hidden, the editor draws it. */
   declare editingCell: CellAddress | null
+  /** Highlighted "+" handle under the pointer (table mode only). */
+  declare insertHover: InsertHandle | null
   declare tableLayout: TableLayout
 
   declare private textboxes: Map<string, fabric.Textbox>
@@ -122,6 +133,7 @@ export class Table extends fabric.Object {
     this.tableId = options?.tableId ?? crypto.randomUUID()
     this.selection = null
     this.editingCell = null
+    this.insertHover = null
     this.textboxes = new Map()
     this.measuringTextbox = new fabric.Textbox('', {})
     this.liveObjects = new WeakMap()
@@ -146,6 +158,52 @@ export class Table extends fabric.Object {
   setEditingCell(address: CellAddress | null) {
     this.editingCell = address
     this.dirty = true
+  }
+
+  /** Returns whether the highlighted handle changed (the canvas needs a redraw). */
+  setInsertHover(handle: InsertHandle | null): boolean {
+    const same =
+      handle?.axis === this.insertHover?.axis &&
+      handle?.index === this.insertHover?.index
+    if (same) return false
+    this.insertHover = handle
+    this.dirty = true
+    return true
+  }
+
+  /** Table units per screen pixel along x and y (handles and hit areas keep their screen size). */
+  private screenUnits(): { x: number; y: number } {
+    const zoom = this.canvas?.getZoom() ?? 1
+    return {
+      x: 1 / (Math.abs(this.scaleX ?? 1) * zoom),
+      y: 1 / (Math.abs(this.scaleY ?? 1) * zoom),
+    }
+  }
+
+  /** The "+" handle within `radius` screen pixels of a table-local point. */
+  insertHandleAt(local: fabric.Point, radius: number): InsertHandle | null {
+    const unit = this.screenUnits()
+    const { colX, rowY } = this.tableLayout
+    const near = (x: number, y: number) =>
+      Math.hypot((local.x - x) / unit.x, (local.y - y) / unit.y) <= radius
+    const top = -INSERT_HANDLE_OFFSET * unit.y
+    const left = -INSERT_HANDLE_OFFSET * unit.x
+    const col = colX.findIndex((x) => near(x, top))
+    if (col >= 0) return { axis: 'col', index: col }
+    const row = rowY.findIndex((y) => near(left, y))
+    if (row >= 0) return { axis: 'row', index: row }
+    return null
+  }
+
+  /** Column whose right border is within `tolerance` screen pixels of a table-local point. */
+  columnBorderAt(local: fabric.Point, tolerance: number): number | null {
+    const unit = this.screenUnits()
+    if (local.y < 0 || local.y > this.height!) return null
+    const { colX } = this.tableLayout
+    for (let i = colX.length - 1; i >= 1; i--) {
+      if (Math.abs(local.x - colX[i]!) / unit.x <= tolerance) return i - 1
+    }
+    return null
   }
 
   /**
@@ -341,6 +399,7 @@ export class Table extends fabric.Object {
     ctx.translate(-width / 2, -height / 2)
     this.renderGrid(ctx)
     this.renderSelection(ctx)
+    this.renderInsertHandles(ctx)
     ctx.restore()
   }
 
@@ -364,6 +423,74 @@ export class Table extends fabric.Object {
     ctx.lineTo(half, height)
     ctx.moveTo(0, half)
     ctx.lineTo(width, half)
+    ctx.stroke()
+  }
+
+  /** Small dots on every row/column border outside the table; the hovered one becomes a "+". */
+  private renderInsertHandles(ctx: CanvasRenderingContext2D) {
+    if (!this.selection) return
+    const unit = this.screenUnits()
+    const { colX, rowY } = this.tableLayout
+    const top = -INSERT_HANDLE_OFFSET * unit.y
+    const left = -INSERT_HANDLE_OFFSET * unit.x
+    const hover = this.insertHover
+
+    const dot = (x: number, y: number) => {
+      ctx.beginPath()
+      ctx.ellipse(
+        x,
+        y,
+        INSERT_HANDLE_RADIUS * unit.x,
+        INSERT_HANDLE_RADIUS * unit.y,
+        0,
+        0,
+        Math.PI * 2,
+      )
+      ctx.fill()
+    }
+    ctx.fillStyle = INSERT_HANDLE_COLOR
+    colX.forEach((x, i) => {
+      if (hover?.axis !== 'col' || hover.index !== i) dot(x, top)
+    })
+    rowY.forEach((y, i) => {
+      if (hover?.axis !== 'row' || hover.index !== i) dot(left, y)
+    })
+    if (!hover) return
+
+    const x = hover.axis === 'col' ? colX[hover.index]! : left
+    const y = hover.axis === 'row' ? rowY[hover.index]! : top
+    // Where the new line will appear.
+    ctx.strokeStyle = INSERT_HANDLE_HOVER_COLOR
+    ctx.lineWidth = 2 * Math.max(unit.x, unit.y)
+    ctx.beginPath()
+    if (hover.axis === 'col') {
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, this.height!)
+    } else {
+      ctx.moveTo(0, y)
+      ctx.lineTo(this.width!, y)
+    }
+    ctx.stroke()
+
+    ctx.fillStyle = INSERT_HANDLE_HOVER_COLOR
+    ctx.beginPath()
+    ctx.ellipse(
+      x,
+      y,
+      INSERT_HANDLE_HOVER_RADIUS * unit.x,
+      INSERT_HANDLE_HOVER_RADIUS * unit.y,
+      0,
+      0,
+      Math.PI * 2,
+    )
+    ctx.fill()
+    const arm = (INSERT_HANDLE_HOVER_RADIUS - 4) * Math.max(unit.x, unit.y)
+    ctx.strokeStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.moveTo(x - arm, y)
+    ctx.lineTo(x + arm, y)
+    ctx.moveTo(x, y - arm)
+    ctx.lineTo(x, y + arm)
     ctx.stroke()
   }
 

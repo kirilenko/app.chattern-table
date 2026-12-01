@@ -18,6 +18,7 @@ import {
   move,
   rangeSize,
   rowCount,
+  setColumnWidth,
   setStyle as setStyleIn,
   type TableData,
   tabStep,
@@ -25,7 +26,11 @@ import {
 } from '@/modules/table-model'
 
 import { CellEditor, type EditorExit } from './cell-editor'
-import { Table, type TableSelection } from './table'
+import { type InsertHandle, Table, type TableSelection } from './table'
+
+/** Hit areas in screen pixels: a finger needs more room than a mouse. */
+const HANDLE_HIT = { mouse: 10, touch: 18 }
+const BORDER_HIT = { mouse: 4, touch: 10 }
 
 /** Two pointer downs within this time count as a double click / double tap. */
 const DOUBLE_TAP_MS = 350
@@ -80,10 +85,17 @@ export class TableController {
   private focus: CellAddress = { col: 0, row: 0 }
   private editor: CellEditor | null = null
   private dragging = false
+  /** Column border being dragged: width follows the pointer, one undo step on release. */
+  private resize: {
+    before: TableData
+    col: number
+    startWidth: number
+    startX: number
+  } | null = null
   /** Table props changed for table mode, restored on exit. */
   private savedProps: Pick<
     fabric.Object,
-    'hoverCursor' | 'lockMovementX' | 'lockMovementY'
+    'hasControls' | 'hoverCursor' | 'lockMovementX' | 'lockMovementY'
   > | null = null
   /** Last pointer down, to recognise a double tap on a table (enter mode) or a cell (edit). */
   private lastDown: {
@@ -217,12 +229,15 @@ export class TableController {
       this.exit()
       this.table = table
       this.savedProps = {
+        hasControls: table.hasControls,
         hoverCursor: table.hoverCursor,
         lockMovementX: table.lockMovementX,
         lockMovementY: table.lockMovementY,
       }
-      // Dragging inside the table selects cells instead of moving it.
+      // Dragging inside the table selects cells instead of moving it. Scale/rotate controls are for the
+      // object level and would sit on top of the "+" handles, so they are hidden in table mode.
       table.set({
+        hasControls: false,
         hoverCursor: 'cell',
         lockMovementX: true,
         lockMovementY: true,
@@ -243,6 +258,8 @@ export class TableController {
     if (this.savedProps) table.set(this.savedProps)
     this.savedProps = null
     table.setSelection(null)
+    table.setInsertHover(null)
+    this.resize = null
     this.canvas.requestRenderAll()
     this.notify()
   }
@@ -323,9 +340,50 @@ export class TableController {
     this.notify()
   }
 
-  private cellAt(table: Table, opt: PointerEvent): CellAddress | null {
+  private scenePoint(opt: PointerEvent): fabric.Point {
     const pointer = opt.absolutePointer ?? this.canvas.getPointer(opt.e)
-    return table.cellAt(new fabric.Point(pointer.x, pointer.y))
+    return new fabric.Point(pointer.x, pointer.y)
+  }
+
+  private cellAt(table: Table, opt: PointerEvent): CellAddress | null {
+    return table.cellAt(this.scenePoint(opt))
+  }
+
+  private isTouch(opt: PointerEvent): boolean {
+    const event = opt.e as Event & { pointerType?: string }
+    return event.type.startsWith('touch') || event.pointerType === 'touch'
+  }
+
+  /** "+" under the pointer, or a column border to drag, for the table in table mode. */
+  private hitEdges(opt: PointerEvent) {
+    const table = this.table
+    if (!table) return { border: null, handle: null }
+    const local = table.toLocalPoint(this.scenePoint(opt))
+    const touch = this.isTouch(opt)
+    const handle = table.insertHandleAt(
+      local,
+      touch ? HANDLE_HIT.touch : HANDLE_HIT.mouse,
+    )
+    const border = handle
+      ? null
+      : table.columnBorderAt(local, touch ? BORDER_HIT.touch : BORDER_HIT.mouse)
+    return { border, handle, local }
+  }
+
+  /** Inserts a row or column at a "+" handle; the cursor goes to the new line. */
+  private insertAt({ axis, index }: InsertHandle) {
+    this.structural((model) =>
+      axis === 'col'
+        ? {
+            cursor: { col: index, row: this.anchor.row },
+            model: insertColumns(model, index),
+          }
+        : {
+            cursor: { col: this.anchor.col, row: index },
+            model: insertRows(model, index),
+          },
+    )
+    if (this.table) this.canvas.setActiveObject(this.table)
   }
 
   private isDoubleTap(table: Table, cell: CellAddress | null, now: number) {
@@ -344,6 +402,23 @@ export class TableController {
 
     // Clicks inside the editor move the caret; fabric handles them.
     if (this.editor?.owns(target)) return
+
+    // "+" handles are outside the table, so fabric finds no target there.
+    const { border, handle, local } = this.hitEdges(opt)
+    if (handle) {
+      this.insertAt(handle)
+      return
+    }
+    if (border !== null && local && target === this.table) {
+      this.editor?.finish('blur')
+      this.resize = {
+        before: this.table.model,
+        col: border,
+        startWidth: this.table.model.columns[border]!.width,
+        startX: local.x,
+      }
+      return
+    }
 
     if (!(target instanceof Table)) {
       this.lastDown = null
@@ -373,13 +448,36 @@ export class TableController {
   }
 
   private onMouseMove = (opt: PointerEvent) => {
-    if (!this.dragging || !this.table) return
-    const cell = this.cellAt(this.table, opt)
+    const table = this.table
+    if (!table) return
+
+    if (this.resize) {
+      const { col, startWidth, startX } = this.resize
+      const x = table.toLocalPoint(this.scenePoint(opt)).x
+      table.setModel(setColumnWidth(table.model, col, startWidth + x - startX))
+      this.canvas.setCursor('col-resize')
+      this.canvas.requestRenderAll()
+      return
+    }
+
+    if (!this.dragging) {
+      const { border, handle } = this.hitEdges(opt)
+      // Redraw only when the highlighted "+" changes, not on every pointer move.
+      if (table.setInsertHover(handle)) this.canvas.requestRenderAll()
+      if (handle) this.canvas.setCursor('pointer')
+      else if (border !== null) this.canvas.setCursor('col-resize')
+      return
+    }
+    const cell = this.cellAt(table, opt)
     if (cell && !addressEquals(cell, this.focus)) this.select(this.anchor, cell)
   }
 
   private onMouseUp = () => {
     this.dragging = false
+    const resize = this.resize
+    this.resize = null
+    if (resize && this.table && this.table.model !== resize.before)
+      this.modified(this.table)
   }
 
   private onObjectRemoved = (opt: fabric.IEvent) => {

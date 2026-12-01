@@ -87,6 +87,7 @@ describe('entering and leaving table mode', () => {
     expect(controller.state.table).toBe(table)
     expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
     expect(table.lockMovementX).toBe(true)
+    expect(table.hasControls).toBe(false)
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({ editing: false, table }),
     )
@@ -98,6 +99,7 @@ describe('entering and leaving table mode', () => {
     expect(controller.state.table).toBeNull()
     expect(table.selection).toBeNull()
     expect(table.lockMovementX).toBe(false)
+    expect(table.hasControls).toBe(true)
     expect(canvas.getActiveObject()).toBe(table)
   })
 
@@ -357,5 +359,64 @@ describe('toolbar actions', () => {
     expect(listener).toHaveBeenLastCalledWith(
       expect.objectContaining({ model: table.model, table }),
     )
+  })
+})
+
+describe('"+" handles and column resize', () => {
+  beforeEach(() => doubleTap(table, cellPoint(2, 0)))
+
+  const up = () => canvas.fire('mouse:up', {})
+  const hover = (point: fabric.Point) =>
+    canvas.fire('mouse:move', {
+      absolutePointer: point,
+      e: new MouseEvent('mousemove'),
+    })
+
+  it('highlights the "+" under the pointer', () => {
+    hover(new fabric.Point(100, -14))
+    expect(table.insertHover).toEqual({ axis: 'col', index: 1 })
+    hover(new fabric.Point(-14, 80))
+    expect(table.insertHover).toEqual({ axis: 'row', index: 2 })
+    hover(new fabric.Point(250, 250))
+    expect(table.insertHover).toBeNull()
+  })
+
+  it('a click on a "+" above a border inserts a column there, left of the table a row', () => {
+    down(undefined, new fabric.Point(100, -14))
+    expect(table.model.columns).toHaveLength(4)
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 2 })
+    expect(controller.state.table).toBe(table)
+    expect(canvas.getActiveObject()).toBe(table)
+
+    down(undefined, new fabric.Point(-14, 120))
+    expect(table.model.rows).toHaveLength(4)
+    expect(table.selection?.cursor).toEqual({ col: 1, row: 3 })
+  })
+
+  it('"+" at the outer edges appends', () => {
+    down(undefined, new fabric.Point(300, -14))
+    expect(table.model.columns).toHaveLength(4)
+    expect(table.selection?.cursor.col).toBe(3)
+  })
+
+  it('dragging a column border resizes the column live, one undo step on release', () => {
+    const modified = vi.fn<(opt: fabric.IEvent) => void>()
+    canvas.on('object:modified', modified)
+    down(table, new fabric.Point(101, 100))
+    moveTo(new fabric.Point(161, 100))
+    expect(table.model.columns[0]?.width).toBe(160)
+    expect(table.width).toBe(360)
+    expect(modified).not.toHaveBeenCalled()
+    up()
+    expect(modified).toHaveBeenCalledTimes(1)
+    // The cell under the border was not selected by the drag.
+    expect(table.selection?.cursor).toEqual({ col: 0, row: 2 })
+  })
+
+  it('handles and borders keep their screen size when zoomed', () => {
+    canvas.setZoom(2)
+    // 14 screen px above the table at zoom 2 is 7 scene units.
+    down(undefined, new fabric.Point(100, -7))
+    expect(table.model.columns).toHaveLength(4)
   })
 })

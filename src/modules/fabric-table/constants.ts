@@ -15,3 +15,10 @@ export const GRID_WIDTH = 1
 export const SELECTION_FILL = 'rgba(37, 99, 235, 0.12)'
 export const CURSOR_COLOR = '#2563eb'
 export const CURSOR_WIDTH = 2
+
+/** "+" handles on the table edges in table mode; sizes are screen pixels (independent of zoom). */
+export const INSERT_HANDLE_OFFSET = 14
+export const INSERT_HANDLE_RADIUS = 4
+export const INSERT_HANDLE_HOVER_RADIUS = 9
+export const INSERT_HANDLE_COLOR = '#93c5fd'
+export const INSERT_HANDLE_HOVER_COLOR = '#2563eb'

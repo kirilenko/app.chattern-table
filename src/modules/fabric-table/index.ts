@@ -1,6 +1,7 @@
 export { addTable } from './add-table'
 export {
   registerTable,
+  type InsertHandle,
   type SerializedTable,
   Table,
   type TableOptions,
