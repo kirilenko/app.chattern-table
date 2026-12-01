@@ -4,12 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.18.0 <25"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "tsc --noEmit && eslint .",
+    "lint:fix": "tsc --noEmit && eslint . --fix",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepare": "husky"
