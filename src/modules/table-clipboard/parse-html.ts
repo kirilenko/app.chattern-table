@@ -123,6 +123,75 @@ const toFill = (declarations: Declarations): string | undefined => {
   return NO_FILL.has(normalized) ? undefined : normalized
 }
 
+/** Text colors that mean "default text color". */
+const DEFAULT_TEXT_COLORS = new Set([
+  '#000',
+  '#000000',
+  'auto',
+  'black',
+  'inherit',
+  'initial',
+  'rgb(0, 0, 0)',
+  'rgb(0,0,0)',
+  'windowtext',
+])
+
+const isBoldWeight = (value: string | undefined): boolean => {
+  if (!value) return false
+  const weight = value.toLowerCase()
+  return weight === 'bold' || weight === 'bolder' || Number(weight) >= 600
+}
+
+const toTextColor = (value: string | undefined): string | undefined => {
+  const color = value?.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|^[a-z]+$/i)?.[0]
+  if (!color) return undefined
+  const normalized = color.toLowerCase()
+  return DEFAULT_TEXT_COLORS.has(normalized) ? undefined : normalized
+}
+
+/** True when every piece of text in the cell sits inside one of the given tags (e.g. `<b>` for bold). */
+const allTextInside = (cell: HTMLTableCellElement, tags: string[]): boolean => {
+  const walker = cell.ownerDocument.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+  let found = false
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.nodeValue?.trim()) continue
+    found = true
+    if (!node.parentElement?.closest(tags.join(','))) return false
+  }
+  return found
+}
+
+/** Font of a cell: from its style (Sheets inline, Excel classes) or from tags wrapping all its text. */
+const cellFont = (
+  cell: HTMLTableCellElement,
+  declarations: Declarations,
+): Pick<GridCell, 'bold' | 'color' | 'fontSize' | 'italic' | 'underline'> => {
+  const font: Pick<
+    GridCell,
+    'bold' | 'color' | 'fontSize' | 'italic' | 'underline'
+  > = {}
+  const decoration = `${declarations.get('text-decoration') ?? ''} ${declarations.get('text-decoration-line') ?? ''}`
+  if (
+    isBoldWeight(declarations.get('font-weight')) ||
+    allTextInside(cell, ['b', 'strong'])
+  )
+    font.bold = true
+  if (
+    /italic|oblique/i.test(declarations.get('font-style') ?? '') ||
+    allTextInside(cell, ['i', 'em'])
+  )
+    font.italic = true
+  if (/underline/i.test(decoration) || allTextInside(cell, ['u']))
+    font.underline = true
+  const color = toTextColor(declarations.get('color'))
+  if (color) font.color = color
+  // Only px sizes (our own copies). Excel and Sheets write pt, usually their small 10–11pt default,
+  // which would make every pasted table tiny.
+  const size = declarations.get('font-size')?.match(/^([\d.]+)px$/)
+  if (size) font.fontSize = Number(size[1])
+  return font
+}
+
 /** Visible text of a cell: whitespace collapsed like the browser does, `<br>` and blocks become line breaks. */
 const cellText = (cell: HTMLTableCellElement): string => {
   let text = ''
@@ -206,7 +275,10 @@ export const parseHtmlTable = (html: string): CellGrid | null => {
         for (let c = col; c < col + colSpan; c++) cells[r]![c] = { text: '' }
       }
       const declarations = cellDeclarations(td, classes)
-      const cell: GridCell = { text: cellText(td) }
+      const cell: GridCell = {
+        text: cellText(td),
+        ...cellFont(td, declarations),
+      }
       const align = toAlign(declarations.get('text-align'))
       const valign = toValign(declarations.get('vertical-align'))
       const fill = toFill(declarations)

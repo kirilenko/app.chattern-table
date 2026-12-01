@@ -73,14 +73,30 @@ type Callback<T> = (value: T) => void
 
 /** Text look of a cell; the in-place editor uses the same options, so text does not jump. */
 export const cellTextboxOptions = (cell: Cell): fabric.ITextboxOptions => ({
-  fill: TEXT_COLOR,
+  fill: cell.color ?? TEXT_COLOR,
   fontFamily: FONT_FAMILY,
-  fontSize: FONT_SIZE,
+  fontSize: cell.fontSize ?? FONT_SIZE,
+  fontStyle: cell.italic ? 'italic' : 'normal',
+  fontWeight: cell.bold ? 'bold' : 'normal',
   lineHeight: LINE_HEIGHT,
   originX: 'left',
   originY: 'top',
   textAlign: cell.align,
+  underline: !!cell.underline,
 })
+
+/**
+ * Wraps the text to `width` by words; when a single word is longer than the cell (a long word in a big
+ * font) the text is broken by letters instead of sticking out into the next cell.
+ */
+export const wrapToWidth = (textbox: fabric.Textbox, width: number) => {
+  textbox.set({ splitByGrapheme: false, width })
+  textbox.initDimensions()
+  if ((textbox.dynamicMinWidth ?? 0) > width) {
+    textbox.set({ splitByGrapheme: true, width })
+    textbox.initDimensions()
+  }
+}
 
 /** Bounding size of a serialized object, taking its scale, stroke and rotation into account. */
 const serializedSize = (
@@ -438,9 +454,16 @@ export class Table extends fabric.Object {
     // fabric.Text never wraps: its width is the longest line, measured with the cell's font.
     const line = new fabric.Text('', {})
     return fitColumnWidth(this.model, col, this.measure(), (text, cell) => {
-      const { fill, fontFamily, fontSize, lineHeight } =
+      const { fontFamily, fontSize, fontStyle, fontWeight, lineHeight } =
         cellTextboxOptions(cell)
-      line.set({ fill, fontFamily, fontSize, lineHeight, text })
+      line.set({
+        fontFamily,
+        fontSize,
+        fontStyle,
+        fontWeight,
+        lineHeight,
+        text,
+      })
       line.initDimensions()
       return line.width!
     })
@@ -451,8 +474,8 @@ export class Table extends fabric.Object {
       object: serializedSize,
       text: (text, width, cell) => {
         const textbox = this.measuringTextbox
-        textbox.set({ ...cellTextboxOptions(cell), text, width })
-        textbox.initDimensions()
+        textbox.set({ ...cellTextboxOptions(cell), text })
+        wrapToWidth(textbox, width)
         return textbox.height!
       },
     }
@@ -491,9 +514,8 @@ export class Table extends fabric.Object {
           left: text.x - halfWidth,
           text: cell.text,
           top: text.y - halfHeight,
-          width: text.width,
         })
-        textbox.initDimensions()
+        wrapToWidth(textbox, text.width)
       }
 
       for (const slot of objects) {

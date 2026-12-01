@@ -69,6 +69,16 @@ describe('unmergeCell', () => {
     expect(getCell(data, at(1, 1))).toMatchObject({ align: 'center', text: '' })
   })
 
+  it('unmerge spreads the font as well', () => {
+    let data = mergeCells(labeledTable(2, 2), r(0, 0, 1, 1))
+    data = setStyle(data, r(0, 0), { italic: true, underline: true })
+    data = unmergeCell(data, at(1, 1))
+    expect(getCell(data, at(1, 1))).toMatchObject({
+      italic: true,
+      underline: true,
+    })
+  })
+
   it('ignores a cell outside merges', () => {
     const data = labeledTable(2, 2)
     expect(unmergeCell(data, at(0, 0))).toBe(data)

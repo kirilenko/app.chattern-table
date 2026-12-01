@@ -8,6 +8,7 @@ export {
   DEFAULT_STYLE,
   MIN_COLUMN_WIDTH,
   MIN_ROW_HEIGHT,
+  pickStyle,
   rowCount,
 } from './create'
 export { move, tabStep } from './navigation'

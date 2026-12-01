@@ -7,7 +7,7 @@ import {
   type TableData,
 } from '@/modules/table-model'
 
-import { cellTextboxOptions, type Table } from './table'
+import { cellTextboxOptions, type Table, wrapToWidth } from './table'
 
 /** Why editing ended; the controller decides where the cursor goes next. */
 export type EditorExit = 'blur' | 'enter' | 'escape' | 'shift-tab' | 'tab'
@@ -112,8 +112,9 @@ export class CellEditor {
       scaleX: this.table.scaleX,
       scaleY: this.table.scaleY,
       top: topLeft.y,
-      width: rect.width,
     })
+    // Same wrapping as the table draws, so the text does not jump when editing starts.
+    wrapToWidth(this.textbox, rect.width)
     this.textbox.setCoords()
   }
 

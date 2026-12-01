@@ -5,9 +5,20 @@ export type VerticalAlign = 'bottom' | 'middle' | 'top'
 /** Serialized board object (fabric `toObject()` output). Opaque to the model. */
 export type CellObject = Record<string, unknown> & { type: string }
 
+/**
+ * Look of a whole cell. Font fields are optional: a missing one means the default, so boards saved
+ * before they existed load as they were. Formatting single characters is out of scope.
+ */
 export type CellStyle = {
   align: HorizontalAlign
+  bold?: boolean
+  /** Text color; missing or `null` is the default text color. */
+  color?: string | null
   fill: string | null
+  /** Font size in px; missing is the default size. */
+  fontSize?: number
+  italic?: boolean
+  underline?: boolean
   valign: VerticalAlign
 }
 

@@ -55,6 +55,11 @@ export const serializeRange = (
         `text-align:${cell.align}`,
         `vertical-align:${cell.valign}`,
         ...(cell.fill ? [`background-color:${cell.fill}`] : []),
+        ...(cell.bold ? ['font-weight:bold'] : []),
+        ...(cell.italic ? ['font-style:italic'] : []),
+        ...(cell.underline ? ['text-decoration:underline'] : []),
+        ...(cell.color ? [`color:${cell.color}`] : []),
+        ...(cell.fontSize ? [`font-size:${cell.fontSize}px`] : []),
       ].join(';')
       attributes.push(`style="${style}"`)
       const content = cell.text.split('\n').map(escapeHtml).join('<br>')

@@ -101,3 +101,15 @@ describe('Table', () => {
     expect(canvas.getObjects()).toHaveLength(1)
   })
 })
+
+describe('long words', () => {
+  it('a word longer than the cell is broken by letters, not drawn into the next cell', () => {
+    let model = createTable(1, 2, { columnWidth: 80, rowHeight: 40 })
+    model = setText(model, { col: 0, row: 0 }, 'Супердлинноеслово')
+    const table = new Table({ model })
+    const text = table.tableLayout.cells[0]!.text!
+    expect(text.height).toBeGreaterThan(30)
+    // Grows down, not sideways.
+    expect(table.width).toBe(160)
+  })
+})

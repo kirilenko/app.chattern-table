@@ -44,6 +44,22 @@ describe('insertRows / insertColumns', () => {
     expect(getCell(data, at(2, 0)).align).toBe('left')
   })
 
+  it('new lines inherit the font too', () => {
+    let data = setStyle(createTable(2, 2), r(0, 0, 1, 0), {
+      bold: true,
+      color: '#b91c1c',
+      fontSize: 24,
+    })
+    data = insertRows(data, 2)
+    expect(getCell(data, at(2, 0))).toMatchObject({
+      bold: true,
+      color: '#b91c1c',
+      fontSize: 24,
+      text: '',
+    })
+    expect(getCell(data, at(2, 1))).not.toHaveProperty('bold')
+  })
+
   it('does not mutate the input', () => {
     const data = labeledTable(2, 2)
     const snapshot = structuredClone(data)

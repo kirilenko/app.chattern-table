@@ -28,11 +28,24 @@ export const gridSize = (grid: CellGrid): { cols: number; rows: number } => ({
   rows: grid.cells.length,
 })
 
+const STYLE_KEYS = [
+  'align',
+  'bold',
+  'color',
+  'fill',
+  'fontSize',
+  'italic',
+  'underline',
+  'valign',
+] as const satisfies readonly (keyof CellStyle)[]
+
+/** Clipboard text replaces the content; style fields the source had replace ours, the rest stay. */
 const applyGridCell = (cell: Cell, source: GridCell | undefined): Cell => {
   const next: Cell = { ...cell, objects: [], text: source?.text ?? '' }
-  if (source?.align) next.align = source.align
-  if (source?.valign) next.valign = source.valign
-  if (source?.fill !== undefined) next.fill = source.fill
+  if (!source) return next
+  for (const key of STYLE_KEYS) {
+    if (source[key] !== undefined) Object.assign(next, { [key]: source[key] })
+  }
   return next
 }
 

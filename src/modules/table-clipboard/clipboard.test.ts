@@ -84,6 +84,26 @@ describe('parseHtmlTable', () => {
     expect(grid.cells[1]![0]).not.toHaveProperty('fill')
   })
 
+  it('reads the font: Excel classes, Sheets inline styles and tags around the text', () => {
+    const excel = parseHtmlTable(
+      '<style>.xl70 {font-weight:700; color:#C00000; font-style:italic;}</style><table><tr><td class=xl70>A</td><td style="color:black">B</td></tr></table>',
+    )!
+    expect(excel.cells[0]![0]).toMatchObject({
+      bold: true,
+      color: '#c00000',
+      italic: true,
+    })
+    expect(excel.cells[0]![1]).not.toHaveProperty('color')
+
+    const sheets = parseHtmlTable(
+      '<table><tr><td style="font-weight:bold;text-decoration:underline;font-size:10pt">S</td><td><b>all</b> <strong>bold</strong></td><td><b>half</b> plain</td></tr></table>',
+    )!
+    expect(sheets.cells[0]![0]).toMatchObject({ bold: true, underline: true })
+    expect(sheets.cells[0]![0]).not.toHaveProperty('fontSize')
+    expect(sheets.cells[0]![1]).toMatchObject({ bold: true })
+    expect(sheets.cells[0]![2]).not.toHaveProperty('bold')
+  })
+
   it('places cells around row spans with the HTML table algorithm', () => {
     const grid = parseHtmlTable(
       '<table><tr><td rowspan="2">a</td><td>b</td><td rowspan="2" colspan="2">c</td></tr><tr><td>d</td></tr><tr><td>e</td><td>f</td><td>g</td><td>h</td></tr></table>',
@@ -191,6 +211,25 @@ describe('serializeRange', () => {
     // HTML collapses a tab inside a cell to a space, like browsers and Excel do; TSV keeps it.
     expect(pasted.cells[1]![2]!.text).toBe('a b "c"\nd <e>')
     expect(grid.columnWidths).toEqual([120, 120, 120])
+  })
+
+  it('round-trips the font, size included', () => {
+    const styled = setStyle(data, cellRange({ col: 2, row: 2 }), {
+      bold: true,
+      color: '#1d4ed8',
+      fontSize: 24,
+      italic: true,
+      underline: true,
+    })
+    const range = cellRange({ col: 2, row: 2 })
+    const grid = parseHtmlTable(serializeRange(styled, range).html)!
+    expect(grid.cells[0]![0]).toMatchObject({
+      bold: true,
+      color: '#1d4ed8',
+      fontSize: 24,
+      italic: true,
+      underline: true,
+    })
   })
 
   it('drops a merge that sticks out of the copied range', () => {

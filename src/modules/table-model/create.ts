@@ -11,6 +11,26 @@ export const DEFAULT_STYLE: CellStyle = {
   valign: 'top',
 }
 
+/** The style part of a cell (alignment, fill, font), without content. */
+export const pickStyle = ({
+  align,
+  bold,
+  color,
+  fill,
+  fontSize,
+  italic,
+  underline,
+  valign,
+}: CellStyle): CellStyle => {
+  const style: CellStyle = { align, fill, valign }
+  if (bold !== undefined) style.bold = bold
+  if (color !== undefined) style.color = color
+  if (fontSize !== undefined) style.fontSize = fontSize
+  if (italic !== undefined) style.italic = italic
+  if (underline !== undefined) style.underline = underline
+  return style
+}
+
 export const createCell = (patch: Partial<Cell> = {}): Cell => ({
   ...DEFAULT_STYLE,
   objects: [],
@@ -20,13 +40,7 @@ export const createCell = (patch: Partial<Cell> = {}): Cell => ({
 
 /** Empty cell that keeps the style of `source` — new rows/columns inherit the look of their neighbours. */
 export const createCellLike = (source: Cell | undefined): Cell =>
-  source
-    ? createCell({
-        align: source.align,
-        fill: source.fill,
-        valign: source.valign,
-      })
-    : createCell()
+  source ? createCell(pickStyle(source)) : createCell()
 
 export type CreateTableOptions = {
   columnWidth?: number

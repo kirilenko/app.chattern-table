@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useState } from 'react'
+import { memo, type ReactNode, useCallback, useState } from 'react'
 import { useRenderLog } from 'react-render-log'
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
@@ -34,6 +34,7 @@ import {
   rangeSize,
 } from '@/modules/table-model'
 
+import { FontMenu } from './font-menu'
 import { useTableState } from './use-table-state'
 
 /** Soft fills that keep black text readable; `null` removes the fill. */
@@ -143,6 +144,10 @@ export const TableToolbar = memo(function TableToolbar({
   const { editing, model, selectedObject, selection, table } =
     useTableState(controller)
   const [fillAnchor, setFillAnchor] = useState<HTMLElement | null>(null)
+  const handleFontChange = useCallback(
+    (patch: Partial<CellStyle>) => controller?.setStyle(patch),
+    [controller],
+  )
   useRenderLog('TableToolbar', {
     details: { controller, editing, model, selectedObject, selection, table },
   })
@@ -194,6 +199,7 @@ export const TableToolbar = memo(function TableToolbar({
       <Divider flexItem orientation="vertical" />
       {VALIGN_BUTTONS.map(styleButton)}
       <Divider flexItem orientation="vertical" />
+      <FontMenu current={current} onChange={handleFontChange} />
       <Tooltip title="Заливка">
         <IconButton
           aria-label="Заливка"

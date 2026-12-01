@@ -1,3 +1,4 @@
+import { pickStyle } from '../create'
 import {
   addressEquals,
   expandRange,
@@ -50,9 +51,9 @@ export const unmergeCell = (
 ): TableData => {
   const merge = findMerge(data, address)
   if (!merge) return data
-  const { align, fill, valign } = getCell(data, merge.start)
+  const style = pickStyle(getCell(data, merge.start))
   const restyled = updateCellsInRange(data, merge, (cell, at) =>
-    addressEquals(at, merge.start) ? cell : { ...cell, align, fill, valign },
+    addressEquals(at, merge.start) ? cell : { ...cell, ...style },
   )
   return { ...restyled, merges: data.merges.filter((m) => m !== merge) }
 }

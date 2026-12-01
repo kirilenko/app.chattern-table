@@ -66,6 +66,19 @@ describe('pasteGrid', () => {
     expect(getCell(data, at(0, 1))).toMatchObject({ align: 'left', fill: null })
   })
 
+  it('applies the font from the source', () => {
+    const source: CellGrid = {
+      cells: [[{ bold: true, color: '#1d4ed8', italic: true, text: 'x' }]],
+      merges: [],
+    }
+    const data = pasteGrid(labeledTable(1, 1), at(0, 0), source)
+    expect(getCell(data, at(0, 0))).toMatchObject({
+      bold: true,
+      color: '#1d4ed8',
+      italic: true,
+    })
+  })
+
   it('unmerges what it overwrites and brings its own merges', () => {
     const data: TableData = {
       ...labeledTable(4, 4),
