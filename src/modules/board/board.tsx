@@ -48,10 +48,6 @@ export const Board = memo(function Board({
     const canvas = new fabric.Canvas(element, {
       backgroundColor: '#ffffff',
       fireRightClick: true,
-      // Chrome on macOS makes the `move` cursor (fabric's default) flicker to the arrow while it moves
-      // over plain fills, even on a plain div; `all-scroll` looks alike and stays steady.
-      hoverCursor: 'all-scroll',
-      moveCursor: 'all-scroll',
       preserveObjectStacking: true,
       stopContextMenu: true,
     })
