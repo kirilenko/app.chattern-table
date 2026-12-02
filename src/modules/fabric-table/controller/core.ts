@@ -4,6 +4,7 @@ import { imageFromFile } from '@/lib/image-file'
 import {
   addObject,
   addressEquals,
+  type Axis,
   type CellAddress,
   type CellObject,
   cellRange,
@@ -216,7 +217,7 @@ export class TableModeCore {
   }
 
   /** Selects whole columns (or rows) `from`..`to`; the cursor goes to the first cell. */
-  selectLines(axis: 'col' | 'row', from: number, to: number) {
+  selectLines(axis: Axis, from: number, to: number) {
     const table = this.table
     if (!table) return
     const lastRow = table.model.rows.length - 1

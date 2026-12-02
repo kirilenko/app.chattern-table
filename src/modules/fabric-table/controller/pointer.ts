@@ -1,5 +1,6 @@
 import {
   addressEquals,
+  type Axis,
   type CellAddress,
   DEFAULT_COLUMN_WIDTH,
   DEFAULT_ROW_HEIGHT,
@@ -35,13 +36,13 @@ export class PointerInput {
   /** Dragging over cells: the selection end follows the pointer. */
   private dragging = false
   /** Dragging over the row/column strips: selects whole rows/columns from `from` to the pointer. */
-  private lineDrag: { axis: 'col' | 'row'; from: number } | null = null
+  private lineDrag: { axis: Axis; from: number } | null = null
   /**
    * Row or column border being dragged: the size follows the pointer, one undo step on release.
    * A row gets a minimum height: it can be taller than its content, never shorter.
    */
   private resize: {
-    axis: 'col' | 'row'
+    axis: Axis
     before: TableData
     index: number
     start: number
@@ -243,7 +244,7 @@ export class PointerInput {
   /** Extends the row/column selection to the line under the pointer (first or last past the edge). */
   private dragLines(
     table: Table,
-    { axis, from }: { axis: 'col' | 'row'; from: number },
+    { axis, from }: { axis: Axis; from: number },
     opt: PointerEvent,
   ) {
     const local = table.toTablePoint(scenePoint(this.canvas, opt))
