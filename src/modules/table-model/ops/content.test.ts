@@ -84,6 +84,11 @@ describe('setStyle', () => {
 })
 
 describe('setColumnWidth', () => {
+  it('returns the same model when nothing changes', () => {
+    const data = createTable(2, 2)
+    expect(setColumnWidth(data, 0, 120)).toBe(data)
+  })
+
   it('keeps a minimum width', () => {
     expect(setColumnWidth(createTable(1, 1), 0, 1).columns[0]?.width).toBe(
       MIN_COLUMN_WIDTH,

@@ -68,28 +68,34 @@ export const clearContent = (data: TableData, range: CellRange): TableData =>
       : { ...cell, objects: [], text: '' },
   )
 
+/** Same model back when the width does not change: no needless re-render or undo step. */
 export const setColumnWidth = (
   data: TableData,
   col: number,
   width: number,
-): TableData => ({
-  ...data,
-  columns: data.columns.map((column, index) =>
-    index === col
-      ? { ...column, width: Math.max(MIN_COLUMN_WIDTH, Math.round(width)) }
-      : column,
-  ),
-})
+): TableData => {
+  const next = Math.max(MIN_COLUMN_WIDTH, Math.round(width))
+  if (data.columns[col]?.width === next) return data
+  return {
+    ...data,
+    columns: data.columns.map((column, index) =>
+      index === col ? { ...column, width: next } : column,
+    ),
+  }
+}
 
+/** Same model back when the height does not change. */
 export const setRowMinHeight = (
   data: TableData,
   row: number,
   minHeight: number,
-): TableData => ({
-  ...data,
-  rows: data.rows.map((item, index) =>
-    index === row
-      ? { ...item, minHeight: Math.max(MIN_ROW_HEIGHT, Math.round(minHeight)) }
-      : item,
-  ),
-})
+): TableData => {
+  const next = Math.max(MIN_ROW_HEIGHT, Math.round(minHeight))
+  if (data.rows[row]?.minHeight === next) return data
+  return {
+    ...data,
+    rows: data.rows.map((item, index) =>
+      index === row ? { ...item, minHeight: next } : item,
+    ),
+  }
+}

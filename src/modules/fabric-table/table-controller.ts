@@ -29,6 +29,7 @@ import {
   mergeCells,
   move,
   pasteGrid,
+  rangeEquals,
   rangeSize,
   removeObject,
   rowCount,
@@ -428,6 +429,8 @@ export class TableController {
 
   /** Applies a model change as one user action (one undo step). */
   private commit(table: Table, model: TableData) {
+    // Same model (e.g. fitting an already fitted column): no empty undo step.
+    if (model === table.model) return
     table.setModel(model)
     this.modified(table)
   }
@@ -449,11 +452,25 @@ export class TableController {
     if (!table) return
     this.anchor = anchor
     this.focus = focus
+    const range = expandRange(table.model, cellRange(anchor, focus))
+    const current = table.selection
+    const selected = table.selectedObject
+    const sameObject =
+      selected === object ||
+      (!!selected &&
+        !!object &&
+        selected.index === object.index &&
+        addressEquals(selected.cell, object.cell))
+    // Nothing visible changes (e.g. a second tap on the selected object): no redraw, no UI re-render.
+    if (
+      current &&
+      sameObject &&
+      addressEquals(current.cursor, anchor) &&
+      rangeEquals(current.range, range)
+    )
+      return
     table.setSelectedObject(object)
-    table.setSelection({
-      cursor: anchor,
-      range: expandRange(table.model, cellRange(anchor, focus)),
-    })
+    table.setSelection({ cursor: anchor, range })
     this.canvas.requestRenderAll()
     this.notify()
   }

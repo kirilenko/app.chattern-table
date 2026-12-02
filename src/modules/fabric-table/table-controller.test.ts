@@ -483,6 +483,16 @@ describe('"+" handles and column resize', () => {
     expect(table.tableLayout.rowY[3]! - table.tableLayout.rowY[2]!).toBe(40)
   })
 
+  it('fitting an already fitted column adds no undo step', () => {
+    table.setModel(setText(table.model, { col: 0, row: 2 }, 'hi'))
+    doubleClick(new fabric.Point(100, 100))
+    const fitted = table.model.columns[0]!.width
+    const modified = vi.fn<(opt: fabric.IEvent) => void>()
+    canvas.on('object:modified', modified)
+    doubleClick(new fabric.Point(fitted, 100))
+    expect(modified).not.toHaveBeenCalled()
+  })
+
   it('double click on an empty column border restores the default width', () => {
     down(table, new fabric.Point(301, 100))
     moveTo(new fabric.Point(400, 100))

@@ -167,10 +167,12 @@ export class BoardHistory {
   }
 
   private notify() {
-    this.snapshotState = {
-      canRedo: !this.restoring && this.redoStack.length > 0,
-      canUndo: !this.restoring && this.undoStack.length > 0,
-    }
+    const canRedo = !this.restoring && this.redoStack.length > 0
+    const canUndo = !this.restoring && this.undoStack.length > 0
+    const previous = this.snapshotState
+    // A new object only when something changed: subscribers (useSyncExternalStore) skip re-renders.
+    if (previous.canRedo === canRedo && previous.canUndo === canUndo) return
+    this.snapshotState = { canRedo, canUndo }
     const state = this.snapshotState
     this.listeners.forEach((listener) => listener(state))
   }
