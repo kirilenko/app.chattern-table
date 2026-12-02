@@ -185,14 +185,8 @@ export const TableToolbar = memo(function TableToolbar({
         display: 'flex',
         flexWrap: 'wrap',
         gap: 0.5,
-        left: '50%',
-        maxWidth: 'calc(100vw - 32px)',
+        justifyContent: 'center',
         p: 0.5,
-        position: 'absolute',
-        top: 72,
-        transform: 'translateX(-50%)',
-        // `left: 50%` leaves half of the screen as the available width; without this the toolbar wraps early.
-        width: 'max-content',
       }}
     >
       {ALIGN_BUTTONS.map(styleButton)}

@@ -72,11 +72,9 @@ export const BoardToolbar = memo(function BoardToolbar({
       sx={{
         alignItems: 'center',
         display: 'flex',
+        flexWrap: 'wrap',
         gap: 0.5,
-        left: 16,
         p: 0.5,
-        position: 'absolute',
-        top: 16,
       }}
     >
       {buttons.map(({ icon, label, onClick, pressed }) => (

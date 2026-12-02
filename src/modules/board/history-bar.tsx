@@ -78,11 +78,9 @@ export const HistoryBar = memo(function HistoryBar({
       elevation={3}
       sx={{
         display: 'flex',
+        flexWrap: 'wrap',
         gap: 0.5,
         p: 0.5,
-        position: 'absolute',
-        right: 16,
-        top: 16,
       }}
     >
       {buttons.map(({ disabled, icon, label, onClick }) => (

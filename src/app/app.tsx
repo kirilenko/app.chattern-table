@@ -74,16 +74,45 @@ export const App = () => {
       }}
     >
       <Board onReady={handleReady} storageKey={STORAGE_KEY} tool={tool} />
-      <BoardToolbar
-        onAddImage={handleAddImage}
-        onAddShape={handleAddShape}
-        onToolChange={setTool}
-        tool={tool}
+      {/*
+        Panels flow in one layer instead of being placed one by one: on a narrow screen the history
+        bar wraps under the tools and the table toolbar goes below them, nothing overlaps. Only the
+        panels take pointer events; the gaps between them belong to the board.
+      */}
+      <Box
+        sx={{
+          alignItems: 'flex-start',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 1,
+          left: 16,
+          pointerEvents: 'none',
+          position: 'absolute',
+          right: 16,
+          top: 16,
+        }}
       >
-        {extraTools}
-      </BoardToolbar>
-      <HistoryBar history={history} />
-      <TableToolbar controller={controller} />
+        <Box sx={{ pointerEvents: 'auto' }}>
+          <BoardToolbar
+            onAddImage={handleAddImage}
+            onAddShape={handleAddShape}
+            onToolChange={setTool}
+            tool={tool}
+          >
+            {extraTools}
+          </BoardToolbar>
+        </Box>
+        <Box sx={{ ml: 'auto', pointerEvents: 'auto' }}>
+          <HistoryBar history={history} />
+        </Box>
+        <Box
+          sx={{ display: 'flex', flexBasis: '100%', justifyContent: 'center' }}
+        >
+          <Box sx={{ pointerEvents: 'auto' }}>
+            <TableToolbar controller={controller} />
+          </Box>
+        </Box>
+      </Box>
     </Box>
   )
 }
