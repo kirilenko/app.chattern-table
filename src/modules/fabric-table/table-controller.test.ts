@@ -286,6 +286,15 @@ describe('editing a cell', () => {
     expect(table.editingCell).toBeNull()
   })
 
+  it('leaving the page saves the text being typed', () => {
+    key('Enter')
+    type('!')
+    window.dispatchEvent(new Event('pagehide'))
+    expect(controller.state.editing).toBe(false)
+    expect(textOf(2, 0)).toBe('old!')
+    expect(modified).toHaveBeenCalledTimes(1)
+  })
+
   it('a double click on the cursor cell starts editing', () => {
     down(table, cellPoint(2, 0))
     canvas.fire('mouse:up', {})

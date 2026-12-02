@@ -200,6 +200,9 @@ export class TableController {
     document.addEventListener('paste', this.onPaste)
     document.addEventListener('copy', this.onCopy)
     document.addEventListener('cut', this.onCut)
+    // A tablet may unload a tab in the background: the text being typed must reach the autosave.
+    window.addEventListener('pagehide', this.onPageHide)
+    document.addEventListener('visibilitychange', this.onPageHide)
     canvas.getSelectionElement().addEventListener('dragover', this.onDragOver)
     canvas.getSelectionElement().addEventListener('drop', this.onDrop)
     this.boardDrop = new BoardToCellDrop(canvas, (table, cell, object) => {
@@ -219,6 +222,8 @@ export class TableController {
     document.removeEventListener('paste', this.onPaste)
     document.removeEventListener('copy', this.onCopy)
     document.removeEventListener('cut', this.onCut)
+    window.removeEventListener('pagehide', this.onPageHide)
+    document.removeEventListener('visibilitychange', this.onPageHide)
     this.canvas
       .getSelectionElement()
       .removeEventListener('dragover', this.onDragOver)
@@ -955,6 +960,12 @@ export class TableController {
     taken.object.setPositionByOrigin(center, 'center', 'center')
     taken.object.setCoords()
     this.finishOnBoard(table, taken.object)
+  }
+
+  /** Leaving the page (or the tab going to the background) ends typing, so the text is saved. */
+  private onPageHide = (event: Event) => {
+    if (event.type === 'pagehide' || document.visibilityState === 'hidden')
+      this.editor?.finish('blur')
   }
 
   private onObjectRemoved = (opt: fabric.IEvent) => {
