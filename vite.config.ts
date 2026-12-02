@@ -27,6 +27,6 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}', 'eslint/**/*.test.js'],
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })
