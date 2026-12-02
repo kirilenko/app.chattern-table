@@ -1,27 +1,20 @@
-import { memo, type ReactNode, useCallback, useState } from 'react'
+import { memo, type ReactNode, useCallback } from 'react'
 import { useRenderLog } from 'react-render-log'
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined'
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import CallMergeIcon from '@mui/icons-material/CallMerge'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
 import FormatAlignCenterIcon from '@mui/icons-material/FormatAlignCenter'
 import FormatAlignLeftIcon from '@mui/icons-material/FormatAlignLeft'
 import FormatAlignRightIcon from '@mui/icons-material/FormatAlignRight'
-import FormatColorFillIcon from '@mui/icons-material/FormatColorFill'
-import FormatColorResetIcon from '@mui/icons-material/FormatColorReset'
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
 import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom'
 import VerticalAlignCenterIcon from '@mui/icons-material/VerticalAlignCenter'
 import VerticalAlignTopIcon from '@mui/icons-material/VerticalAlignTop'
-import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
-import Menu from '@mui/material/Menu'
-import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
-import Popover from '@mui/material/Popover'
 import Tooltip from '@mui/material/Tooltip'
 
 import type { TableController } from '@/modules/fabric-table'
@@ -34,20 +27,10 @@ import {
   rangeSize,
 } from '@/modules/table-model'
 
+import { DropdownMenu } from './dropdown-menu'
+import { FillMenu } from './fill-menu'
 import { FontMenu } from './font-menu'
 import { useTableState } from './use-table-state'
-
-/** Soft fills that keep black text readable; `null` removes the fill. */
-const FILLS = [
-  '#fef3c7',
-  '#dcfce7',
-  '#dbeafe',
-  '#fce7f3',
-  '#ede9fe',
-  '#f3f4f6',
-  '#fee2e2',
-  '#ccfbf1',
-]
 
 type StyleButton = {
   icon: ReactNode
@@ -95,56 +78,17 @@ export type TableToolbarProps = {
   controller: TableController | null
 }
 
-type MenuItemSpec = { disabled?: boolean; label: string; onClick: () => void }
-
-const DropdownMenu = ({
-  items,
-  label,
-}: {
-  items: MenuItemSpec[]
-  label: string
-}) => {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  return (
-    <>
-      <Button
-        color="inherit"
-        endIcon={<ArrowDropDownIcon />}
-        onClick={(event) => setAnchor(event.currentTarget)}
-        size="small"
-        sx={{ textTransform: 'none' }}
-      >
-        {label}
-      </Button>
-      <Menu anchorEl={anchor} onClose={() => setAnchor(null)} open={!!anchor}>
-        {items.map((item) => (
-          <MenuItem
-            disabled={item.disabled}
-            key={item.label}
-            onClick={() => {
-              item.onClick()
-              setAnchor(null)
-            }}
-          >
-            {item.label}
-          </MenuItem>
-        ))}
-      </Menu>
-    </>
-  )
-}
-
 /**
- * Actions for the table in table mode. Pressing one while typing first saves the text. Shown at the top of the screen, so it never covers the table
- * and stays in one place on a tablet. Everything acts on the selection: a cell, a range, a row, a column.
+ * Actions for the table in table mode. Pressing one while typing first saves the text. Shown at the top
+ * of the screen, so it never covers the table and stays in one place on a tablet. Everything acts on the
+ * selection: a cell, a range, a row, a column.
  */
 export const TableToolbar = memo(function TableToolbar({
   controller,
 }: TableToolbarProps) {
   const { editing, model, selectedObject, selection, table } =
     useTableState(controller)
-  const [fillAnchor, setFillAnchor] = useState<HTMLElement | null>(null)
-  const handleFontChange = useCallback(
+  const handleStyleChange = useCallback(
     (patch: Partial<CellStyle>) => controller?.setStyle(patch),
     [controller],
   )
@@ -193,56 +137,8 @@ export const TableToolbar = memo(function TableToolbar({
       <Divider flexItem orientation="vertical" />
       {VALIGN_BUTTONS.map(styleButton)}
       <Divider flexItem orientation="vertical" />
-      <FontMenu current={current} onChange={handleFontChange} />
-      <Tooltip title="Заливка">
-        <IconButton
-          aria-label="Заливка"
-          onClick={(event) => setFillAnchor(event.currentTarget)}
-          size="small"
-        >
-          <FormatColorFillIcon sx={{ color: current.fill ?? undefined }} />
-        </IconButton>
-      </Tooltip>
-      <Popover
-        anchorEl={fillAnchor}
-        anchorOrigin={{ horizontal: 'left', vertical: 'bottom' }}
-        onClose={() => setFillAnchor(null)}
-        open={!!fillAnchor}
-        slotProps={{ paper: { sx: { display: 'flex', gap: 0.5, p: 1 } } }}
-      >
-        <Tooltip title="Без заливки">
-          <IconButton
-            aria-label="Без заливки"
-            onClick={() => {
-              controller.setStyle({ fill: null })
-              setFillAnchor(null)
-            }}
-            size="small"
-          >
-            <FormatColorResetIcon />
-          </IconButton>
-        </Tooltip>
-        {FILLS.map((fill) => (
-          <Box
-            aria-label={`Заливка ${fill}`}
-            component="button"
-            key={fill}
-            onClick={() => {
-              controller.setStyle({ fill })
-              setFillAnchor(null)
-            }}
-            sx={{
-              bgcolor: fill,
-              border: 1,
-              borderColor: current.fill === fill ? 'primary.main' : 'grey.300',
-              borderRadius: 1,
-              cursor: 'pointer',
-              height: 28,
-              width: 28,
-            }}
-          />
-        ))}
-      </Popover>
+      <FontMenu current={current} onChange={handleStyleChange} />
+      <FillMenu current={current.fill} onChange={handleStyleChange} />
       {selectedObject && (
         <>
           <Tooltip title="Вынести на доску">
