@@ -1,4 +1,4 @@
-import type { CellAddress } from '@/modules/table-model'
+import type { CellAddress, TableData } from '@/modules/table-model'
 
 import {
   CURSOR_COLOR,
@@ -8,8 +8,25 @@ import {
   GRID_COLOR,
   GRID_WIDTH,
   SELECTION_FILL,
+  TABLE_BACKGROUND,
 } from './constants'
 import { findCellLayout, type Rect, type TableLayout } from './layout'
+
+/** Table background and the cells' own fills, under the content. */
+export const drawFills = (
+  ctx: CanvasRenderingContext2D,
+  layout: TableLayout,
+  model: TableData,
+) => {
+  ctx.fillStyle = TABLE_BACKGROUND
+  ctx.fillRect(0, 0, layout.width, layout.height)
+  for (const { address, box } of layout.cells) {
+    const { fill } = model.cells[address.row]![address.col]!
+    if (!fill) continue
+    ctx.fillStyle = fill
+    ctx.fillRect(box.x, box.y, box.width, box.height)
+  }
+}
 
 /** Each visible cell draws its right and bottom edge, so lines inside merges are skipped. */
 export const drawGrid = (

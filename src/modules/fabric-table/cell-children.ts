@@ -1,6 +1,11 @@
 import { fabric } from 'fabric'
 
-import type { CellAddress, CellObject, TableData } from '@/modules/table-model'
+import {
+  type CellAddress,
+  type CellObject,
+  replaceObject,
+  type TableData,
+} from '@/modules/table-model'
 
 import {
   allCellObjects,
@@ -8,7 +13,13 @@ import {
   serializedSize,
   wrapToWidth,
 } from './cell-content'
-import type { Measure, TableLayout } from './layout'
+import type { CellObjectRef } from './cell-geometry'
+import {
+  fitColumnWidth,
+  type Measure,
+  type TableLayout,
+  USER_SIZED_KEY,
+} from './layout'
 
 /**
  * The fabric objects a table draws but never adds to the canvas: a `Textbox` per cell with text and a
@@ -40,6 +51,51 @@ export class CellChildren {
         return textbox.height!
       },
     }
+  }
+
+  /** Width that fits the widest cell of the column (`null` for an empty column). */
+  fitColumnWidth(model: TableData, col: number): number | null {
+    // fabric.Text never wraps: its width is the longest line, measured with the cell's font.
+    const line = new fabric.Text('', {})
+    return fitColumnWidth(model, col, this.measure(), (text, cell) => {
+      const { fontFamily, fontSize, fontStyle, fontWeight, lineHeight } =
+        cellTextboxOptions(cell)
+      line.set({
+        fontFamily,
+        fontSize,
+        fontStyle,
+        fontWeight,
+        lineHeight,
+        text,
+      })
+      line.initDimensions()
+      return line.width!
+    })
+  }
+
+  /**
+   * `model` with the cell object shown `displayWidth` wide (aspect kept): its own scale changes and it
+   * is marked as sized by the user. The live fabric object is reused, nothing is enlivened again.
+   */
+  withObjectWidth(
+    model: TableData,
+    { cell, index }: CellObjectRef,
+    displayWidth: number,
+  ): TableData {
+    const serialized = model.cells[cell.row]?.[cell.col]?.objects[index]
+    if (!serialized) return model
+    const natural = serializedSize(serialized)
+    if (natural.width <= 0) return model
+    const factor = displayWidth / natural.width
+    const resized: CellObject = {
+      ...serialized,
+      scaleX: Number(serialized.scaleX ?? 1) * factor,
+      scaleY: Number(serialized.scaleY ?? 1) * factor,
+      [USER_SIZED_KEY]: true,
+    }
+    const live = this.liveObjects.get(serialized)
+    if (live) this.adopt(resized, live)
+    return replaceObject(model, cell, index, resized)
   }
 
   /** The fabric object drawn for a serialized cell object, if it is loaded. */
