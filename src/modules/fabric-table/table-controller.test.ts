@@ -637,6 +637,27 @@ describe('objects in cells', () => {
     expect(table.dropCell).toBeNull()
   })
 
+  it('the target cell frame is drawn over the board, above the dragged object', () => {
+    vi.useFakeTimers()
+    const rect = new fabric.Rect({
+      height: 80,
+      left: 500,
+      top: 500,
+      width: 120,
+    })
+    canvas.add(rect)
+    const frame = vi.spyOn(table, 'renderDropFrame')
+    objectMoving(rect, cellPoint(2, 0))
+    vi.advanceTimersByTime(600)
+    canvas.renderAll()
+    expect(frame).toHaveBeenCalled()
+    canvas.fire('mouse:up', {})
+    vi.useRealTimers()
+    frame.mockClear()
+    canvas.renderAll()
+    expect(frame).not.toHaveBeenCalled()
+  })
+
   it('an object only moved across a table (no pause) stays on the board', () => {
     vi.useFakeTimers()
     const rect = new fabric.Rect({ height: 20, left: 500, top: 500, width: 40 })

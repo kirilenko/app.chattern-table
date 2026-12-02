@@ -54,12 +54,14 @@ export class BoardToCellDrop {
     this.onDrop = onDrop
     canvas.on('object:moving', this.onMoving)
     canvas.on('mouse:up', this.onMouseUp)
+    canvas.on('after:render', this.onAfterRender)
   }
 
   dispose() {
     this.reset()
     this.canvas.off('object:moving', this.onMoving)
     this.canvas.off('mouse:up', this.onMouseUp)
+    this.canvas.off('after:render', this.onAfterRender)
   }
 
   private onMoving = (opt: fabric.IEvent) => {
@@ -109,6 +111,13 @@ export class BoardToCellDrop {
     this.canvas.discardActiveObject()
     this.canvas.remove(moving)
     this.onDrop(hit.table, hit.cell, moving)
+  }
+
+  /** The target cell frame goes over the dragged object, so it stays visible under the object. */
+  private onAfterRender = (
+    opt: fabric.IEvent & { ctx?: CanvasRenderingContext2D },
+  ) => {
+    if (this.armed && opt.ctx) this.armed.renderDropFrame(opt.ctx)
   }
 
   private highlight() {

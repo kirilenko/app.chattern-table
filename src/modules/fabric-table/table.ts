@@ -797,13 +797,29 @@ export class Table extends fabric.Object {
     ctx.stroke()
   }
 
+  /** Fill of the drop target cell; its frame is drawn over the board by `renderDropFrame`. */
   private renderDropCell(ctx: CanvasRenderingContext2D) {
     if (!this.dropCell) return
     const box = findCellLayout(this.tableLayout, this.dropCell)?.box
     if (!box) return
     ctx.fillStyle = DROP_FILL
     ctx.fillRect(box.x, box.y, box.width, box.height)
+  }
+
+  /**
+   * Frame of the drop target cell, drawn after the whole board (`after:render`): the dragged object
+   * lies on top of the table and, with the finger, would hide a highlight drawn by the table itself.
+   */
+  renderDropFrame(ctx: CanvasRenderingContext2D) {
+    const v = this.canvas?.viewportTransform
+    if (!this.dropCell || !v) return
+    const box = findCellLayout(this.tableLayout, this.dropCell)?.box
+    if (!box) return
     ctx.save()
+    const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = v
+    ctx.transform(a, b, c, d, e, f)
+    this.transform(ctx)
+    ctx.translate(-this.width! / 2, -this.height! / 2)
     ctx.strokeStyle = DROP_COLOR
     ctx.lineWidth = CURSOR_WIDTH
     ctx.setLineDash([6, 4])
