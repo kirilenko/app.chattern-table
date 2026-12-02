@@ -336,7 +336,7 @@ export class Table extends fabric.Object {
 
   /** Cell under a scene point (works with rotation, scale and zoom), resolved to the merge's top-left. */
   cellAt(point: fabric.Point): CellAddress | null {
-    const local = this.toLocalPoint(point)
+    const local = this.toTablePoint(point)
     const col = columnAt(this.tableLayout, local.x)
     const row = rowAt(this.tableLayout, local.y)
     if (col < 0 || row < 0) return null
@@ -344,7 +344,7 @@ export class Table extends fabric.Object {
   }
 
   /** Scene point to table coordinates with (0, 0) at the table's top-left corner. */
-  toLocalPoint(point: fabric.Point): fabric.Point {
+  toTablePoint(point: fabric.Point): fabric.Point {
     const inverse = fabric.util.invertTransform(this.calcTransformMatrix())
     const local = fabric.util.transformPoint(point, inverse)
     return new fabric.Point(
@@ -873,6 +873,8 @@ export class Table extends fabric.Object {
 
 Object.assign(Table.prototype, {
   cacheProperties: [...fabric.Object.prototype.cacheProperties!, 'model'],
+  // A mirrored table (mirrored text) is never wanted: dragging a handle past the opposite side stops.
+  lockScalingFlip: true,
   // No bitmap cache: a cached table is drawn as an image at fractional coordinates and its text gets
   // blurry (well visible on retina). Children are drawn directly for the same reason.
   objectCaching: false,

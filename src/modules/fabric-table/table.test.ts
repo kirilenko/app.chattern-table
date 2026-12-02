@@ -36,6 +36,56 @@ describe('Table', () => {
     expect(table.left).toBe(10)
   })
 
+  it('scales by a corner control like any fabric object', () => {
+    // fabric's controls call toLocalPoint(point, originX, originY): the table must not shadow it.
+    const canvas = new fabric.Canvas(document.createElement('canvas'), {
+      height: 800,
+      width: 800,
+    })
+    const table = new Table({
+      left: 100,
+      model: sample(),
+      scaleX: 1.5,
+      scaleY: 1.5,
+      top: 100,
+    })
+    canvas.add(table)
+    const transform = {
+      corner: 'br',
+      original: { scaleX: 1.5, scaleY: 1.5 },
+      originX: 'left',
+      originY: 'top',
+      signX: 1,
+      signY: 1,
+      target: table,
+    } as unknown as fabric.Transform
+    // Not in @types/fabric: the action handler behind the corner controls.
+    const { controlsUtils } = fabric as unknown as {
+      controlsUtils: {
+        scalingEqually: (
+          event: MouseEvent,
+          transform: fabric.Transform,
+          x: number,
+          y: number,
+        ) => boolean
+      }
+    }
+    const scaleTo = (x: number, y: number) =>
+      controlsUtils.scalingEqually(new MouseEvent('mousemove'), transform, x, y)
+    // 300 × 80 at scale 1.5: the corner is at (550, 220); dragging it to (700, 260) makes scale 2.
+    scaleTo(700, 260)
+    expect(table.scaleX).toBeCloseTo(2, 2)
+    scaleTo(700, 260)
+    expect(table.scaleX).toBeCloseTo(2, 2)
+    expect(table.left).toBe(100)
+    expect(table.top).toBe(100)
+    expect(table.flipX).toBe(false)
+    // Past the opposite corner: no mirrored table.
+    scaleTo(50, 50)
+    expect(table.flipX).toBe(false)
+    expect(table.flipY).toBe(false)
+  })
+
   it('round-trips through canvas.toJSON / loadFromJSON like any object', async () => {
     const canvas = new fabric.StaticCanvas(null, { height: 400, width: 400 })
     const table = new Table({ left: 10, model: sample(), top: 20 })

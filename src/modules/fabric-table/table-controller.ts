@@ -524,7 +524,7 @@ export class TableController {
   private hitEdges(opt: PointerEvent) {
     const table = this.table
     if (!table) return { border: null, handle: null }
-    const local = table.toLocalPoint(this.scenePoint(opt))
+    const local = table.toTablePoint(this.scenePoint(opt))
     const touch = this.isTouch(opt)
     const handle = table.insertHandleAt(
       local,
@@ -729,7 +729,7 @@ export class TableController {
 
     if (this.resize) {
       const { axis, index, start, startSize } = this.resize
-      const local = table.toLocalPoint(this.scenePoint(opt))
+      const local = table.toTablePoint(this.scenePoint(opt))
       const size = startSize + (axis === 'col' ? local.x : local.y) - start
       table.setModel(
         axis === 'col'
@@ -743,7 +743,7 @@ export class TableController {
 
     if (this.lineDrag) {
       const { axis, from } = this.lineDrag
-      const local = table.toLocalPoint(this.scenePoint(opt))
+      const local = table.toTablePoint(this.scenePoint(opt))
       const index =
         axis === 'col'
           ? columnAt(table.tableLayout, local.x)
@@ -762,7 +762,7 @@ export class TableController {
     if (this.objectResize) {
       const { before, corner, opposite, ref, startHeight, startWidth } =
         this.objectResize
-      const local = table.toLocalPoint(this.scenePoint(opt))
+      const local = table.toTablePoint(this.scenePoint(opt))
       const factor = Math.max(
         Math.abs(local.x - opposite.x) / startWidth,
         Math.abs(local.y - opposite.y) / startHeight,
