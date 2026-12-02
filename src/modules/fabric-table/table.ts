@@ -1,55 +1,48 @@
 import { fabric } from 'fabric'
 
 import {
-  type Axis,
-  type Cell,
   type CellAddress,
   type CellObject,
   type CellRange,
-  colCount,
   createTable,
   masterOf,
   replaceObject,
-  rowCount,
   setText,
   type TableData,
 } from '@/modules/table-model'
 
+import { CellChildren } from './cell-children'
+import { cellTextboxOptions, serializedSize } from './cell-content'
+import { TABLE_BACKGROUND } from './constants'
 import {
-  CURSOR_COLOR,
-  CURSOR_WIDTH,
-  DROP_COLOR,
-  DROP_FILL,
-  FONT_FAMILY,
-  FONT_SIZE,
-  GRID_COLOR,
-  GRID_WIDTH,
-  INSERT_HANDLE_COLOR,
-  INSERT_HANDLE_HOVER_COLOR,
-  INSERT_HANDLE_HOVER_RADIUS,
-  INSERT_HANDLE_OFFSET,
-  INSERT_HANDLE_RADIUS,
-  LINE_HANDLE_COLOR,
-  LINE_HANDLE_HOVER_COLOR,
-  LINE_HANDLE_INSET,
-  LINE_HANDLE_OFFSET,
-  LINE_HANDLE_THICKNESS,
-  LINE_HEIGHT,
-  SELECTION_FILL,
-  TABLE_BACKGROUND,
-  TEXT_COLOR,
-} from './constants'
+  borderAt,
+  drawInsertHandles,
+  drawLineHandles,
+  type HandleView,
+  type InsertHandle,
+  insertHandleAt,
+  lineHandleAt,
+} from './handles'
 import {
   columnAt,
   computeLayout,
   findCellLayout,
   fitColumnWidth,
-  type Measure,
   type Rect,
   rowAt,
   type TableLayout,
   USER_SIZED_KEY,
 } from './layout'
+import {
+  drawDropFill,
+  drawDropFrame,
+  drawGrid,
+  drawObjectFrame,
+  drawSelection,
+  frameCorners,
+} from './overlays'
+
+export type { InsertHandle }
 
 /** Table-mode state drawn over the table; runtime only, never serialized. */
 export type TableSelection = {
@@ -58,9 +51,6 @@ export type TableSelection = {
   /** Selected range, already expanded to whole merges. */
   range: CellRange
 }
-
-/** A "+" handle: insert a row or column before line `index` (`index === count` appends). */
-export type InsertHandle = { axis: Axis; index: number }
 
 /** An object inside a cell: the cell (top-left of a merge) and the index in `cell.objects`. */
 export type CellObjectRef = { cell: CellAddress; index: number }
@@ -77,54 +67,6 @@ export type SerializedTable = Record<string, unknown> & {
 }
 
 type Callback<T> = (value: T) => void
-
-/** Text look of a cell; the in-place editor uses the same options, so text does not jump. */
-export const cellTextboxOptions = (cell: Cell): fabric.ITextboxOptions => ({
-  fill: cell.color ?? TEXT_COLOR,
-  fontFamily: FONT_FAMILY,
-  fontSize: cell.fontSize ?? FONT_SIZE,
-  fontStyle: cell.italic ? 'italic' : 'normal',
-  fontWeight: cell.bold ? 'bold' : 'normal',
-  lineHeight: LINE_HEIGHT,
-  originX: 'left',
-  originY: 'top',
-  textAlign: cell.align,
-  underline: !!cell.underline,
-})
-
-/**
- * Wraps the text to `width` by words; when a single word is longer than the cell (a long word in a big
- * font) the text is broken by letters instead of sticking out into the next cell.
- */
-export const wrapToWidth = (textbox: fabric.Textbox, width: number) => {
-  textbox.set({ splitByGrapheme: false, width })
-  textbox.initDimensions()
-  if ((textbox.dynamicMinWidth ?? 0) > width) {
-    textbox.set({ splitByGrapheme: true, width })
-    textbox.initDimensions()
-  }
-}
-
-/** Bounding size of a serialized object, taking its scale, stroke and rotation into account. */
-const serializedSize = (
-  object: CellObject,
-): { height: number; width: number } => {
-  const stroke = Number(object.strokeWidth ?? 0)
-  const width =
-    (Number(object.width ?? 0) + stroke) * Math.abs(Number(object.scaleX ?? 1))
-  const height =
-    (Number(object.height ?? 0) + stroke) * Math.abs(Number(object.scaleY ?? 1))
-  const angle = fabric.util.degreesToRadians(Number(object.angle ?? 0))
-  const cos = Math.abs(Math.cos(angle))
-  const sin = Math.abs(Math.sin(angle))
-  return {
-    height: width * sin + height * cos,
-    width: width * cos + height * sin,
-  }
-}
-
-const allCellObjects = (data: TableData): CellObject[] =>
-  data.cells.flatMap((cells) => cells.flatMap((cell) => cell.objects))
 
 /**
  * A table on the board: one fabric object that owns its children like `fabric.Group` does.
@@ -153,11 +95,7 @@ export class Table extends fabric.Object {
   declare hiddenObject: CellObjectRef | null
   declare tableLayout: TableLayout
 
-  declare private textboxes: Map<string, fabric.Textbox>
-  declare private measuringTextbox: fabric.Textbox
-  declare private liveObjects: WeakMap<CellObject, fabric.Object>
-  declare private loading: Set<CellObject>
-  declare private readyCallbacks: (() => void)[]
+  declare private children: CellChildren
 
   constructor(options?: TableOptions) {
     super(options)
@@ -180,11 +118,11 @@ export class Table extends fabric.Object {
     this.dropCell = null
     this.selectedObject = null
     this.hiddenObject = null
-    this.textboxes = new Map()
-    this.measuringTextbox = new fabric.Textbox('', {})
-    this.liveObjects = new WeakMap()
-    this.loading = new Set()
-    this.readyCallbacks = []
+    this.children = new CellChildren(() => {
+      this.children.sync(this.model, this.tableLayout)
+      this.dirty = true
+      this.canvas?.requestRenderAll()
+    })
     this.relayout()
     return this
   }
@@ -237,79 +175,24 @@ export class Table extends fabric.Object {
     return true
   }
 
-  /**
-   * Row/column selector strip at a table-local point: the strips run along the top (columns) and the
-   * left (rows) edge, `extra` screen pixels of slack around them for fingers.
-   */
+  /** Where the handles around the table are: the layout and the screen pixel size in table units. */
+  private handleView(): HandleView {
+    return { layout: this.tableLayout, unit: this.screenUnits() }
+  }
+
+  /** Row/column selector strip at a table-local point (`extra` screen pixels of slack for fingers). */
   lineHandleAt(local: fabric.Point, extra: number): InsertHandle | null {
-    const unit = this.screenUnits()
-    const { colX, rowY } = this.tableLayout
-    const near = (value: number, unitSize: number) => {
-      const distance = -value / unitSize
-      return (
-        distance >= LINE_HANDLE_OFFSET - extra &&
-        distance <= LINE_HANDLE_OFFSET + LINE_HANDLE_THICKNESS + extra
-      )
-    }
-    const inside = (edges: number[], value: number, unitSize: number) => {
-      const inset = LINE_HANDLE_INSET * unitSize
-      for (let i = 0; i < edges.length - 1; i++) {
-        if (value >= edges[i]! + inset && value <= edges[i + 1]! - inset)
-          return i
-      }
-      return -1
-    }
-    if (near(local.y, unit.y)) {
-      const col = inside(colX, local.x, unit.x)
-      if (col >= 0) return { axis: 'col', index: col }
-    }
-    if (near(local.x, unit.x)) {
-      const row = inside(rowY, local.y, unit.y)
-      if (row >= 0) return { axis: 'row', index: row }
-    }
-    return null
+    return lineHandleAt(this.handleView(), local, extra)
   }
 
   /** The "+" handle within `radius` screen pixels of a table-local point. */
   insertHandleAt(local: fabric.Point, radius: number): InsertHandle | null {
-    const unit = this.screenUnits()
-    const { colX, rowY } = this.tableLayout
-    const near = (x: number, y: number) =>
-      Math.hypot((local.x - x) / unit.x, (local.y - y) / unit.y) <= radius
-    const top = -INSERT_HANDLE_OFFSET * unit.y
-    const left = -INSERT_HANDLE_OFFSET * unit.x
-    const col = colX.findIndex((x) => near(x, top))
-    if (col >= 0) return { axis: 'col', index: col }
-    const row = rowY.findIndex((y) => near(left, y))
-    if (row >= 0) return { axis: 'row', index: row }
-    return null
+    return insertHandleAt(this.handleView(), local, radius)
   }
 
-  /**
-   * The row or column border within `tolerance` screen pixels of a table-local point: the column whose
-   * right edge or the row whose bottom edge it is. At a crossing the nearer border wins.
-   */
+  /** The row or column border within `tolerance` screen pixels of a table-local point. */
   borderAt(local: fabric.Point, tolerance: number): InsertHandle | null {
-    const unit = this.screenUnits()
-    const width = this.width!
-    const height = this.height!
-    const nearest = (edges: number[], value: number, scale: number) => {
-      let best: { distance: number; index: number } | null = null
-      for (let i = 1; i < edges.length; i++) {
-        const distance = Math.abs(value - edges[i]!) / scale
-        if (distance <= tolerance && (!best || distance < best.distance))
-          best = { distance, index: i - 1 }
-      }
-      return best
-    }
-    const insideY = local.y >= 0 && local.y <= height
-    const insideX = local.x >= 0 && local.x <= width
-    const col = insideY ? nearest(this.tableLayout.colX, local.x, unit.x) : null
-    const row = insideX ? nearest(this.tableLayout.rowY, local.y, unit.y) : null
-    if (col && (!row || col.distance <= row.distance))
-      return { axis: 'col', index: col.index }
-    if (row) return { axis: 'row', index: row.index }
-    return null
+    return borderAt(this.handleView(), local, tolerance)
   }
 
   /**
@@ -321,7 +204,7 @@ export class Table extends fabric.Object {
     if (own) return own
     const probe = computeLayout(
       setText(this.model, address, ' '),
-      this.measure(),
+      this.children.measure(),
     )
     return findCellLayout(probe, address)!.text!
   }
@@ -364,11 +247,7 @@ export class Table extends fabric.Object {
     }
   }
 
-  /**
-   * Uses an already created fabric object for a serialized cell object (an image just loaded from a file,
-   * an object dropped from the board), so it is not enlivened and decoded a second time.
-   */
-  /** Returns whether the highlighted drop cell changed (the canvas needs a redraw). */
+  /** Hides a cell object while it is dragged out (the layout stays as it was under the pointer). */
   setHiddenObject(ref: CellObjectRef | null) {
     this.hiddenObject = ref
     this.dirty = true
@@ -402,23 +281,13 @@ export class Table extends fabric.Object {
     }
   }
 
-  /** Corners in handle order: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right. */
-  private static frameCorners(frame: Rect): [number, number][] {
-    return [
-      [frame.x, frame.y],
-      [frame.x + frame.width, frame.y],
-      [frame.x, frame.y + frame.height],
-      [frame.x + frame.width, frame.y + frame.height],
-    ]
-  }
-
   /** Corner handle of the selected object within `radius` screen pixels of a table-local point. */
   objectHandleAt(local: fabric.Point, radius: number): number | null {
     if (this.hiddenObject) return null
     const frame = this.selectedObject && this.objectFrame(this.selectedObject)
     if (!frame) return null
     const unit = this.screenUnits()
-    const index = Table.frameCorners(frame).findIndex(
+    const index = frameCorners(frame).findIndex(
       ([x, y]) =>
         Math.hypot((local.x - x) / unit.x, (local.y - y) / unit.y) <= radius,
     )
@@ -445,8 +314,8 @@ export class Table extends fabric.Object {
       scaleY: Number(serialized.scaleY ?? 1) * factor,
       [USER_SIZED_KEY]: true,
     }
-    const live = this.liveObjects.get(serialized)
-    if (live) this.adoptLiveObject(resized, live)
+    const live = this.children.liveObjectFor(serialized)
+    if (live) this.children.adopt(resized, live)
     return replaceObject(model, cell, index, resized)
   }
 
@@ -458,6 +327,7 @@ export class Table extends fabric.Object {
     return slot ?? null
   }
 
+  /** Returns whether the highlighted drop cell changed (the canvas needs a redraw). */
   setDropCell(address: CellAddress | null): boolean {
     const same =
       address?.row === this.dropCell?.row && address?.col === this.dropCell?.col
@@ -485,17 +355,20 @@ export class Table extends fabric.Object {
 
   /** The fabric object the table draws for a serialized cell object, if it is loaded. */
   liveObjectFor(serialized: CellObject): fabric.Object | undefined {
-    return this.liveObjects.get(serialized)
+    return this.children.liveObjectFor(serialized)
   }
 
+  /**
+   * Uses an already created fabric object for a serialized cell object (an image just loaded from a file,
+   * an object dropped from the board), so it is not enlivened and decoded a second time.
+   */
   adoptLiveObject(serialized: CellObject, live: fabric.Object) {
-    live.objectCaching = false
-    this.liveObjects.set(serialized, live)
+    this.children.adopt(serialized, live)
   }
 
+  /** Calls back once every cell object (image) is loaded. */
   whenObjectsReady(callback: () => void) {
-    if (this.loading.size) this.readyCallbacks.push(callback)
-    else callback()
+    this.children.whenReady(callback)
   }
 
   override toObject(propertiesToInclude?: string[]): SerializedTable {
@@ -507,117 +380,35 @@ export class Table extends fabric.Object {
   fitColumnWidth(col: number): number | null {
     // fabric.Text never wraps: its width is the longest line, measured with the cell's font.
     const line = new fabric.Text('', {})
-    return fitColumnWidth(this.model, col, this.measure(), (text, cell) => {
-      const { fontFamily, fontSize, fontStyle, fontWeight, lineHeight } =
-        cellTextboxOptions(cell)
-      line.set({
-        fontFamily,
-        fontSize,
-        fontStyle,
-        fontWeight,
-        lineHeight,
-        text,
-      })
-      line.initDimensions()
-      return line.width!
-    })
-  }
-
-  private measure(): Measure {
-    return {
-      object: serializedSize,
-      text: (text, width, cell) => {
-        const textbox = this.measuringTextbox
-        textbox.set({ ...cellTextboxOptions(cell), text })
-        wrapToWidth(textbox, width)
-        return textbox.height!
+    return fitColumnWidth(
+      this.model,
+      col,
+      this.children.measure(),
+      (text, cell) => {
+        const { fontFamily, fontSize, fontStyle, fontWeight, lineHeight } =
+          cellTextboxOptions(cell)
+        line.set({
+          fontFamily,
+          fontSize,
+          fontStyle,
+          fontWeight,
+          lineHeight,
+          text,
+        })
+        line.initDimensions()
+        return line.width!
       },
-    }
+    )
   }
 
   relayout() {
-    this.tableLayout = computeLayout(this.model, this.measure())
+    this.tableLayout = computeLayout(this.model, this.children.measure())
     this.width = this.tableLayout.width
     this.height = this.tableLayout.height
-    this.syncChildren()
-    this.loadObjects()
+    this.children.sync(this.model, this.tableLayout)
+    this.children.load(this.model)
     this.setCoords()
     this.dirty = true
-  }
-
-  /** Positions internal textboxes and objects; children use coordinates relative to the table center. */
-  private syncChildren() {
-    const halfWidth = this.tableLayout.width / 2
-    const halfHeight = this.tableLayout.height / 2
-    const used = new Set<string>()
-
-    for (const cellLayout of this.tableLayout.cells) {
-      const { address, objects, text } = cellLayout
-      const cell = this.model.cells[address.row]![address.col]!
-      const key = `${address.row}:${address.col}`
-
-      if (text) {
-        used.add(key)
-        let textbox = this.textboxes.get(key)
-        if (!textbox) {
-          textbox = new fabric.Textbox('', { objectCaching: false })
-          this.textboxes.set(key, textbox)
-        }
-        textbox.set({
-          ...cellTextboxOptions(cell),
-          left: text.x - halfWidth,
-          text: cell.text,
-          top: text.y - halfHeight,
-        })
-        wrapToWidth(textbox, text.width)
-      }
-
-      for (const slot of objects) {
-        const serialized = cell.objects[slot.index]!
-        const live = this.liveObjects.get(serialized)
-        if (!live) continue
-        live.set({
-          angle: Number(serialized.angle ?? 0),
-          left: slot.x + slot.width / 2 - halfWidth,
-          originX: 'center',
-          originY: 'center',
-          scaleX: Number(serialized.scaleX ?? 1) * slot.scale,
-          scaleY: Number(serialized.scaleY ?? 1) * slot.scale,
-          top: slot.y + slot.height / 2 - halfHeight,
-        })
-      }
-    }
-    for (const key of this.textboxes.keys()) {
-      if (!used.has(key)) this.textboxes.delete(key)
-    }
-  }
-
-  /** Turns serialized cell objects into live fabric objects (images load asynchronously). */
-  private loadObjects() {
-    for (const serialized of allCellObjects(this.model)) {
-      if (this.liveObjects.has(serialized) || this.loading.has(serialized))
-        continue
-      this.loading.add(serialized)
-      fabric.util.enlivenObjects(
-        [serialized],
-        ([live]: fabric.Object[]) => {
-          this.loading.delete(serialized)
-          if (live) {
-            live.objectCaching = false
-            this.liveObjects.set(serialized, live)
-          }
-          this.syncChildren()
-          this.dirty = true
-          this.canvas?.requestRenderAll()
-          if (!this.loading.size) {
-            const callbacks = this.readyCallbacks
-            this.readyCallbacks = []
-            callbacks.forEach((callback) => callback())
-          }
-        },
-        '',
-      )
-    }
   }
 
   override _render(ctx: CanvasRenderingContext2D) {
@@ -637,173 +428,49 @@ export class Table extends fabric.Object {
     }
     ctx.restore()
 
-    for (const { address, objects } of cells) {
-      const cell = this.model.cells[address.row]![address.col]!
-      for (const slot of objects) {
-        if (!this.isHidden(address, slot.index))
-          this.liveObjects.get(cell.objects[slot.index]!)?.render(ctx)
-      }
-      const editing =
-        this.editingCell?.row === address.row &&
-        this.editingCell.col === address.col
-      if (!editing)
-        this.textboxes.get(`${address.row}:${address.col}`)?.render(ctx)
-    }
+    this.children.render(
+      ctx,
+      this.model,
+      this.tableLayout,
+      (cell, index) => !this.isHidden(cell, index),
+      this.editingCell,
+    )
 
     ctx.save()
     ctx.translate(-width / 2, -height / 2)
-    this.renderGrid(ctx)
-    this.renderSelection(ctx)
-    this.renderLineHandles(ctx)
-    this.renderInsertHandles(ctx)
-    this.renderDropCell(ctx)
+    drawGrid(ctx, this.tableLayout)
+    this.renderTableMode(ctx)
+    const drop = this.dropBox()
+    if (drop) drawDropFill(ctx, drop)
     ctx.restore()
   }
 
-  /** Each visible cell draws its right and bottom edge, so lines inside merges are skipped. */
-  private renderGrid(ctx: CanvasRenderingContext2D) {
-    const half = GRID_WIDTH / 2
-    const width = this.width!
-    const height = this.height!
-    ctx.strokeStyle = GRID_COLOR
-    ctx.lineWidth = GRID_WIDTH
-    ctx.beginPath()
-    for (const { box } of this.tableLayout.cells) {
-      const right = Math.min(box.x + box.width, width - half)
-      const bottom = Math.min(box.y + box.height, height - half)
-      ctx.moveTo(right, box.y)
-      ctx.lineTo(right, box.y + box.height)
-      ctx.moveTo(box.x, bottom)
-      ctx.lineTo(box.x + box.width, bottom)
-    }
-    ctx.moveTo(half, 0)
-    ctx.lineTo(half, height)
-    ctx.moveTo(0, half)
-    ctx.lineTo(width, half)
-    ctx.stroke()
+  /** The cell an object is about to be dropped into: tinted by the table, framed over the board. */
+  private dropBox(): Rect | null {
+    return this.dropCell
+      ? (findCellLayout(this.tableLayout, this.dropCell)?.box ?? null)
+      : null
   }
 
-  /** Small dots on every row/column border outside the table; the hovered one becomes a "+". */
-  /** Strips above the columns and left of the rows: grey, light blue under the pointer, blue when the
-   *  whole row/column is selected. */
-  private renderLineHandles(ctx: CanvasRenderingContext2D) {
-    const range = this.selection?.range
-    if (!range) return
-    const unit = this.screenUnits()
-    const { colX, rowY } = this.tableLayout
-    const fullColumns =
-      range.start.row === 0 && range.end.row === rowCount(this.model) - 1
-    const fullRows =
-      range.start.col === 0 && range.end.col === colCount(this.model) - 1
-    const color = (axis: 'col' | 'row', index: number) => {
-      const [start, end, full] =
-        axis === 'col'
-          ? [range.start.col, range.end.col, fullColumns]
-          : [range.start.row, range.end.row, fullRows]
-      if (full && index >= start && index <= end) return CURSOR_COLOR
-      const hover = this.lineHover
-      if (hover?.axis === axis && hover.index === index)
-        return LINE_HANDLE_HOVER_COLOR
-      return LINE_HANDLE_COLOR
-    }
-    const strip = (x: number, y: number, width: number, height: number) => {
-      ctx.beginPath()
-      ctx.roundRect(x, y, width, height, Math.min(width, height) / 2)
-      ctx.fill()
-    }
-
-    const top = -(LINE_HANDLE_OFFSET + LINE_HANDLE_THICKNESS) * unit.y
-    const left = -(LINE_HANDLE_OFFSET + LINE_HANDLE_THICKNESS) * unit.x
-    for (let i = 0; i < colX.length - 1; i++) {
-      const inset = LINE_HANDLE_INSET * unit.x
-      const width = colX[i + 1]! - colX[i]! - 2 * inset
-      if (width <= 0) continue
-      ctx.fillStyle = color('col', i)
-      strip(colX[i]! + inset, top, width, LINE_HANDLE_THICKNESS * unit.y)
-    }
-    for (let i = 0; i < rowY.length - 1; i++) {
-      const inset = LINE_HANDLE_INSET * unit.y
-      const height = rowY[i + 1]! - rowY[i]! - 2 * inset
-      if (height <= 0) continue
-      ctx.fillStyle = color('row', i)
-      strip(left, rowY[i]! + inset, LINE_HANDLE_THICKNESS * unit.x, height)
-    }
-  }
-
-  private renderInsertHandles(ctx: CanvasRenderingContext2D) {
-    if (!this.selection) return
-    const unit = this.screenUnits()
-    const { colX, rowY } = this.tableLayout
-    const top = -INSERT_HANDLE_OFFSET * unit.y
-    const left = -INSERT_HANDLE_OFFSET * unit.x
-    const hover = this.insertHover
-
-    const dot = (x: number, y: number) => {
-      ctx.beginPath()
-      ctx.ellipse(
-        x,
-        y,
-        INSERT_HANDLE_RADIUS * unit.x,
-        INSERT_HANDLE_RADIUS * unit.y,
-        0,
-        0,
-        Math.PI * 2,
-      )
-      ctx.fill()
-    }
-    ctx.fillStyle = INSERT_HANDLE_COLOR
-    colX.forEach((x, i) => {
-      if (hover?.axis !== 'col' || hover.index !== i) dot(x, top)
-    })
-    rowY.forEach((y, i) => {
-      if (hover?.axis !== 'row' || hover.index !== i) dot(left, y)
-    })
-    if (!hover) return
-
-    const x = hover.axis === 'col' ? colX[hover.index]! : left
-    const y = hover.axis === 'row' ? rowY[hover.index]! : top
-    // Where the new line will appear.
-    ctx.strokeStyle = INSERT_HANDLE_HOVER_COLOR
-    ctx.lineWidth = 2 * Math.max(unit.x, unit.y)
-    ctx.beginPath()
-    if (hover.axis === 'col') {
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, this.height!)
-    } else {
-      ctx.moveTo(0, y)
-      ctx.lineTo(this.width!, y)
-    }
-    ctx.stroke()
-
-    ctx.fillStyle = INSERT_HANDLE_HOVER_COLOR
-    ctx.beginPath()
-    ctx.ellipse(
-      x,
-      y,
-      INSERT_HANDLE_HOVER_RADIUS * unit.x,
-      INSERT_HANDLE_HOVER_RADIUS * unit.y,
-      0,
-      0,
-      Math.PI * 2,
+  /** Selection, row/column strips, "+" handles and the selected object, in table coordinates. */
+  private renderTableMode(ctx: CanvasRenderingContext2D) {
+    const { selection } = this
+    if (!selection) return
+    drawSelection(
+      ctx,
+      this.tableLayout,
+      this.rangeRect(selection.range),
+      selection.cursor,
     )
-    ctx.fill()
-    const arm = (INSERT_HANDLE_HOVER_RADIUS - 4) * Math.max(unit.x, unit.y)
-    ctx.strokeStyle = '#ffffff'
-    ctx.beginPath()
-    ctx.moveTo(x - arm, y)
-    ctx.lineTo(x + arm, y)
-    ctx.moveTo(x, y - arm)
-    ctx.lineTo(x, y + arm)
-    ctx.stroke()
-  }
-
-  /** Fill of the drop target cell; its frame is drawn over the board by `renderDropFrame`. */
-  private renderDropCell(ctx: CanvasRenderingContext2D) {
-    if (!this.dropCell) return
-    const box = findCellLayout(this.tableLayout, this.dropCell)?.box
-    if (!box) return
-    ctx.fillStyle = DROP_FILL
-    ctx.fillRect(box.x, box.y, box.width, box.height)
+    // While dragged out, the object is drawn by the canvas; no frame around its empty slot.
+    const frame =
+      !this.hiddenObject &&
+      this.selectedObject &&
+      this.objectFrame(this.selectedObject)
+    if (frame) drawObjectFrame(ctx, frame, this.screenUnits())
+    const view = this.handleView()
+    drawLineHandles(ctx, view, selection.range, this.lineHover)
+    drawInsertHandles(ctx, view, this.insertHover)
   }
 
   /**
@@ -812,62 +479,15 @@ export class Table extends fabric.Object {
    */
   renderDropFrame(ctx: CanvasRenderingContext2D) {
     const v = this.canvas?.viewportTransform
-    if (!this.dropCell || !v) return
-    const box = findCellLayout(this.tableLayout, this.dropCell)?.box
-    if (!box) return
+    const box = this.dropBox()
+    if (!box || !v) return
     ctx.save()
     const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = v
     ctx.transform(a, b, c, d, e, f)
     this.transform(ctx)
     ctx.translate(-this.width! / 2, -this.height! / 2)
-    ctx.strokeStyle = DROP_COLOR
-    ctx.lineWidth = CURSOR_WIDTH
-    ctx.setLineDash([6, 4])
-    ctx.strokeRect(
-      box.x + CURSOR_WIDTH / 2,
-      box.y + CURSOR_WIDTH / 2,
-      box.width - CURSOR_WIDTH,
-      box.height - CURSOR_WIDTH,
-    )
+    drawDropFrame(ctx, box)
     ctx.restore()
-  }
-
-  private renderSelection(ctx: CanvasRenderingContext2D) {
-    if (!this.selection) return
-    const range = this.rangeRect(this.selection.range)
-    ctx.fillStyle = SELECTION_FILL
-    ctx.fillRect(range.x, range.y, range.width, range.height)
-
-    const cursor = findCellLayout(this.tableLayout, this.selection.cursor)
-    if (!cursor) return
-    const inset = CURSOR_WIDTH / 2
-    ctx.strokeStyle = CURSOR_COLOR
-    ctx.lineWidth = CURSOR_WIDTH
-    ctx.strokeRect(
-      cursor.box.x + inset,
-      cursor.box.y + inset,
-      cursor.box.width - CURSOR_WIDTH,
-      cursor.box.height - CURSOR_WIDTH,
-    )
-    this.renderSelectedObject(ctx)
-  }
-
-  /** A frame with corner squares around the selected cell object, like a selected board object. */
-  private renderSelectedObject(ctx: CanvasRenderingContext2D) {
-    // While dragged out, the object is drawn by the canvas; no frame around its empty slot.
-    if (this.hiddenObject) return
-    const frame = this.selectedObject && this.objectFrame(this.selectedObject)
-    if (!frame) return
-    const unit = this.screenUnits()
-    ctx.strokeStyle = CURSOR_COLOR
-    ctx.lineWidth = 1.5 * unit.x
-    ctx.strokeRect(frame.x, frame.y, frame.width, frame.height)
-    const size = 7 * unit.x
-    ctx.fillStyle = '#ffffff'
-    for (const [cx, cy] of Table.frameCorners(frame)) {
-      ctx.fillRect(cx - size / 2, cy - size / 2, size, size)
-      ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
-    }
   }
 }
 

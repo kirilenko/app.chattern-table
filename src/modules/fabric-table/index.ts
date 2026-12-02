@@ -8,4 +8,4 @@ export {
   type TableOptions,
   type TableSelection,
 } from './table'
-export { TableController, type TableControllerState } from './table-controller'
+export { TableController, type TableControllerState } from './controller'

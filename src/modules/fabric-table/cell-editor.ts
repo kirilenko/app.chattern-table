@@ -7,7 +7,8 @@ import {
   type TableData,
 } from '@/modules/table-model'
 
-import { cellTextboxOptions, type Table, wrapToWidth } from './table'
+import { cellTextboxOptions, wrapToWidth } from './cell-content'
+import type { Table } from './table'
 
 /** Why editing ended; the controller decides where the cursor goes next. */
 export type EditorExit = 'blur' | 'enter' | 'escape' | 'shift-tab' | 'tab'
